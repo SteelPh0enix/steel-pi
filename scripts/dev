@@ -2,7 +2,7 @@
 set -eu
 
 usage() {
-    echo "usage: dev <fmt|fmt-check|lint|audit|test|test-live|ci> [--list | --only LABEL,LABEL]" >&2
+    echo "usage: dev <fmt|fmt-check|lint|audit|test|test-live|coverage|docs|ci> [--list | --only LABEL,LABEL]" >&2
 }
 
 root=$(git rev-parse --show-toplevel 2>/dev/null) || {
@@ -66,7 +66,7 @@ run() {
 }
 
 files_nix() { git ls-files -z -c -o --exclude-standard '*.nix'; }
-files_sh() { git ls-files -z -c -o --exclude-standard '*.sh' 'scripts/*' '.githooks/*' '.envrc'; }
+files_sh() { git ls-files -z -c -o --exclude-standard '*.sh' 'scripts/*.sh' 'scripts/dev' '.githooks/*' '.envrc'; }
 files_toml() { git ls-files -z -c -o --exclude-standard '*.toml'; }
 files_yaml() { git ls-files -z -c -o --exclude-standard '*.yml' '*.yaml'; }
 files_workflows() { git ls-files -z -c -o --exclude-standard '.github/workflows/*.yml' '.github/workflows/*.yaml'; }
@@ -119,6 +119,31 @@ action_test_live() {
     run test-live node --test packages/*/test/live/*.test.ts
 }
 
+generate_coverage() {
+    rm -rf generated/coverage
+    mkdir -p generated/coverage
+    node --test \
+        --experimental-test-coverage \
+        --test-coverage-include='packages/*/src/**' \
+        --test-reporter=spec \
+        --test-reporter-destination=stdout \
+        --test-reporter=lcov \
+        --test-reporter-destination=generated/coverage/lcov.info \
+        packages/*/test/unit/*.test.ts
+    genhtml --branch-coverage --ignore-errors inconsistent,inconsistent --quiet --output-directory generated/coverage/html generated/coverage/lcov.info
+    node scripts/coverage-summary.mjs generated/coverage/lcov.info >generated/coverage/summary.md
+    node --test packages/*/test/pi/*.test.ts
+}
+
+action_coverage() {
+    run coverage generate_coverage
+}
+
+action_docs() {
+    action_coverage
+    run api-docs node_modules/.bin/typedoc
+}
+
 action_audit() {
     run secrets gitleaks git --redact --no-banner --log-level warn .
     run vulns osv-scanner scan source --recursive --allow-no-lockfiles .
@@ -127,7 +152,7 @@ action_audit() {
 action_ci() {
     action_fmt_check
     action_lint
-    action_test
+    action_docs
     action_audit
 }
 
@@ -138,6 +163,8 @@ lint) action=action_lint ;;
 audit) action=action_audit ;;
 test) action=action_test ;;
 test-live) action=action_test_live ;;
+coverage) action=action_coverage ;;
+docs) action=action_docs ;;
 ci) action=action_ci ;;
 *)
     usage

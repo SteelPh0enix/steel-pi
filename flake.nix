@@ -47,6 +47,7 @@
               difftastic
               ripgrep
               fd
+              lcov
               nvd
             ];
             # scripts/ holds the repo's own commands; they go on PATH as live

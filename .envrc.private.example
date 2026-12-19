@@ -1,5 +1,5 @@
 # Machine-local overrides. Copy to .envrc.private (gitignored); .envrc sources
 # it when present.
 
-# Live pi test model override; defaults to framework-mistral/Mistral 5 Nano.
-export PI_LIVE_MODEL=framework-mistral/Mistral 5 Nano
+# Required for `dev test-live`: the model to run live tests with.
+# export PI_LIVE_MODEL="provider/model"

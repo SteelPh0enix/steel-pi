@@ -6,9 +6,9 @@ its configuration, and how to add a check.
 A check is one `run LABEL command ...` line in the `dev` dispatcher in
 `scripts/dev`. The dispatcher prints `-- LABEL` before each command, keeps going
 when a check fails, and ends with the labels that failed; the actions (`fmt`,
-`fmt-check`, `lint`, `audit`, `test`, `test-live`, `ci`) are named groups of
-those lines. `--list` prints a group's labels without running them, and `--only`
-selects a subset.
+`fmt-check`, `lint`, `audit`, `test`, `test-live`, `coverage`, `docs`, `ci`) are
+named groups of those lines. `--list` prints a group's labels without running
+them, and `--only` selects a subset.
 
 Where a tool reads a config file, the table says which. A path marked "not
 present" is where the tool would pick one up: writing the file is how the tool
@@ -22,8 +22,10 @@ gets tuned, and the row should then say what was tuned.
 | yamlfmt | `.yamlfmt` - `retain_line_breaks`, so blank-line grouping survives |
 | markdownlint-cli2 | `.markdownlint-cli2.jsonc` - MD013 exemptions and `gitignore: true`: without it the `**/*.md` glob walks `.direnv` and `--fix` dies on read-only store files |
 | typos | `.typos.toml`, not present; see Spell checking below |
-| Biome | `biome.json` - `packages/**`, `package.json`, `tsconfig.json`, `biome.json`; 2-space/120-column formatting, double quotes, recommended lint rules, organized imports. `fmt` runs `biome check --write .`; `fmt-check` runs `biome ci --linter-enabled=false .`; `lint` runs `biome lint .` |
+| Biome | `biome.json` - `packages/**`, `scripts/*.mjs`, `package.json`, `typedoc.config.mjs`, `tsconfig.json`, `biome.json`; 2-space/120-column formatting, double quotes, recommended lint rules, organized imports. `fmt` runs `biome check --write .`; `fmt-check` runs `biome ci --linter-enabled=false .`; `lint` runs `biome lint .` |
 | TypeScript | `tsconfig.json` - strict, no-emit check of `packages/*/src/**/*.ts` and `packages/*/test/**/*.ts`; `lint` runs `tsc --noEmit` |
+| TypeDoc | `typedoc.config.mjs` - documents `packages/*/src/*.ts` into `generated/docs`, requires exported symbols and members to have doc comments; `dev docs` runs `node_modules/.bin/typedoc` |
+| lcov | no config file; `genhtml` renders `generated/coverage/lcov.info` with branch coverage into `generated/coverage/html` during `dev coverage` and `dev docs` |
 | shellcheck | arguments only; one run per file with `-x`, from that file's own directory, so `source=` directives resolve (a `.shellcheckrc` in the file's directory or any parent above it still applies). `.envrc` carries a bash shebang so shellcheck recognizes it |
 | statix | `.statix.toml`, not present; `disabled = [ "rule" ]` |
 | deadnix | no config file; `--fail` turns dead code into an error. Reads `files_nix`, so `.gitignore` decides what it sees, as with nixfmt |
@@ -34,14 +36,17 @@ gets tuned, and the row should then say what was tuned.
 `.editorconfig` mirrors the formatter settings for editors. Nothing checks it;
 the tools above stay the authority.
 
-`files_sh` globs `scripts/` and `.githooks/` whole, so both are shell-only: a
-helper in another language needs its own `files_*` helper rather than a place
-in those directories.
+`files_sh` covers `*.sh`, `scripts/*.sh`, `scripts/dev`, `.githooks/*` and
+`.envrc`; JS helpers under `scripts/` are formatted and linted by Biome instead.
 
 Node test tiers are selected by path: `packages/*/test/unit/*.test.ts` and
 `packages/*/test/pi/*.test.ts` run under `dev test` (`test-unit`, `test-pi`);
 `packages/*/test/live/*.test.ts` runs only under `dev test-live`, never in
-`dev test`, `dev ci`, CI or the commit hook.
+`dev test`, `dev ci`, CI or the commit hook. `dev coverage` runs the unit tier
+with Node's built-in coverage report scoped to `packages/*/src/**` and the pi
+tier alongside it, writes lcov and HTML under `generated/coverage`, and emits a
+Markdown table in `generated/coverage/summary.md`. `dev docs` runs that coverage
+pass and TypeDoc into `generated/docs`.
 
 ## Adding a check
 

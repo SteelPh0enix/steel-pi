@@ -29,8 +29,11 @@ npm ci
   actionlint, Biome lint, TypeScript typecheck
 - `dev test` - unit tests and pi-without-model integration tests
 - `dev test-live` - manual pi+model tests; never part of CI or the hook
+- `dev coverage` - unit tests with coverage plus pi tests, artifacts under
+  `generated/coverage`
+- `dev docs` - coverage plus TypeDoc API docs under `generated/docs`
 - `dev audit` - gitleaks over the full commit history, plus osv-scanner
-- `dev ci` - fmt-check, lint, test and audit; CI adds the flake evaluation on top
+- `dev ci` - fmt-check, lint, docs and audit; CI adds the flake evaluation on top
 
 Each check carries a label, every label runs even after one fails, and the run
 ends with `dev <action>: failed <labels>`. `--list` prints an action's labels;
@@ -149,9 +152,10 @@ assistant", never omit the trailer.
 
 `.github/workflows/ci.yml` mirrors the local checks on push, pull request and
 `workflow_dispatch`: flake evaluation plus `npm ci`, `dev fmt-check`, `dev lint`,
-`dev test` and `dev audit`. Keep both in sync when adding checks; `dev ci`
-mirrors this job locally, minus the flake evaluation step. Actions are pinned
-to version tags.
+`dev docs` and `dev audit`. `dev docs` runs the unit and pi tests with coverage
+and appends the Markdown coverage table to the GitHub step summary. Keep both in
+sync when adding checks; `dev ci` mirrors this job locally, minus the flake
+evaluation step. Actions are pinned to version tags.
 
 `.github/workflows/compat.yml` is the upstream-pi compatibility lane. It runs
 daily on a schedule, on `workflow_dispatch`, and on `repository_dispatch` of
@@ -187,4 +191,8 @@ Review lockfile and action bumps with `dev fmt-check`, `dev lint`, `dev test`,
 
 ## Project
 
-`steel-pi` hosts Pi.dev plugins.
+`steel-pi` hosts Pi.dev plugins. Current plugin: `webfetch`
+(`packages/webfetch/`), providing local browser-backed `web_fetch` and
+`web_interact` tools. Start with [packages/webfetch/README.md](packages/webfetch/README.md)
+for the user view and [packages/webfetch/AGENTS.md](packages/webfetch/AGENTS.md)
+for internals.

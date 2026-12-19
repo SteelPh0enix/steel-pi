@@ -1,0 +1,25 @@
+{
+  "name": "@steelph0enix/pi-webfetch",
+  "version": "0.1.0",
+  "description": "Local web_fetch and web_interact tools for pi, backed by agent-browser and Chromium",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "AGENTS.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}

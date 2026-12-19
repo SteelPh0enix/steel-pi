@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
-    "includes": ["packages/**", "package.json", "tsconfig.json", "biome.json"]
+    "includes": ["packages/**", "scripts/*.mjs", "package.json", "typedoc.config.mjs", "tsconfig.json", "biome.json"]
   },
   "formatter": {
     "indentStyle": "space",

@@ -25,5 +25,10 @@ jobs:
       - run: nix develop --command npm ci
       - run: nix develop --command dev fmt-check
       - run: nix develop --command dev lint
-      - run: nix develop --command dev test
+      - run: nix develop --command dev docs
+      - if: always()
+        run: |
+          if [ -f generated/coverage/summary.md ]; then
+            cat generated/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - run: nix develop --command dev audit
