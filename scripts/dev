@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+set -eu
+
+usage() {
+    echo "usage: dev <fmt|fmt-check|lint|audit|test|test-live|ci> [--list | --only LABEL,LABEL]" >&2
+}
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    echo "dev: not inside a git repository" >&2
+    exit 1
+}
+cd "$root"
+
+ACTION="${1:-}"
+shift 2>/dev/null || true
+
+ONLY=""
+LIST=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --only)
+        if [ -z "${2:-}" ]; then
+            echo "dev: --only wants a LABEL,LABEL list" >&2
+            exit 1
+        fi
+        ONLY=$(printf ' %s ' "${2}" | tr ',' ' ')
+        shift 2
+        ;;
+    --list)
+        LIST=1
+        shift
+        ;;
+    *)
+        usage
+        exit 1
+        ;;
+    esac
+done
+
+FAILED=""
+
+wanted() {
+    case "$ONLY" in
+    "") return 0 ;;
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
+over() {
+    files="$1"
+    shift
+    "$files" | xargs -0 -r "$@"
+}
+
+run() {
+    label="$1"
+    shift
+    if [ "$LIST" = 1 ]; then
+        echo "$label"
+        return 0
+    fi
+    wanted "$label" || return 0
+    echo "-- $label"
+    "$@" || FAILED="$FAILED $label"
+}
+
+files_nix() { git ls-files -z -c -o --exclude-standard '*.nix'; }
+files_sh() { git ls-files -z -c -o --exclude-standard '*.sh' 'scripts/*' '.githooks/*' '.envrc'; }
+files_toml() { git ls-files -z -c -o --exclude-standard '*.toml'; }
+files_yaml() { git ls-files -z -c -o --exclude-standard '*.yml' '*.yaml'; }
+files_workflows() { git ls-files -z -c -o --exclude-standard '.github/workflows/*.yml' '.github/workflows/*.yaml'; }
+
+action_fmt() {
+    run nix-fmt over files_nix nixfmt
+    run shell-fmt over files_sh shfmt -i 4 -w
+    run toml-fmt over files_toml taplo fmt
+    run yaml-fmt over files_yaml yamlfmt
+    run markdown markdownlint-cli2 --fix
+    run spelling typos -w
+    run biome-fmt biome check --write .
+}
+
+action_fmt_check() {
+    run nix-fmt over files_nix nixfmt --check
+    run shell-fmt over files_sh shfmt -i 4 -d
+    run toml-fmt over files_toml taplo fmt --check
+    run yaml-fmt over files_yaml yamlfmt -lint
+    run markdown markdownlint-cli2
+    run spelling typos
+    run biome-fmt biome ci --linter-enabled=false .
+}
+
+check_shell_lint() {
+    failed=0
+    while IFS= read -r -d '' f; do
+        (cd "$(dirname "$f")" && shellcheck -x -- "$(basename "$f")") || failed=1
+    done < <(files_sh)
+    return "$failed"
+}
+
+action_lint() {
+    run nix-eval nix flake check --no-build --all-systems
+    run nix-idioms statix check
+    run nix-dead over files_nix deadnix --fail
+    run shell-lint check_shell_lint
+    run toml-lint over files_toml taplo lint
+    run workflow-lint over files_workflows actionlint
+    run biome-lint biome lint .
+    run typescript tsc --noEmit
+}
+
+action_test() {
+    run test-unit node --test packages/*/test/unit/*.test.ts
+    run test-pi node --test packages/*/test/pi/*.test.ts
+}
+
+action_test_live() {
+    run test-live node --test packages/*/test/live/*.test.ts
+}
+
+action_audit() {
+    run secrets gitleaks git --redact --no-banner --log-level warn .
+    run vulns osv-scanner scan source --recursive --allow-no-lockfiles .
+}
+
+action_ci() {
+    action_fmt_check
+    action_lint
+    action_test
+    action_audit
+}
+
+case "$ACTION" in
+fmt) action=action_fmt ;;
+fmt-check) action=action_fmt_check ;;
+lint) action=action_lint ;;
+audit) action=action_audit ;;
+test) action=action_test ;;
+test-live) action=action_test_live ;;
+ci) action=action_ci ;;
+*)
+    usage
+    exit 1
+    ;;
+esac
+
+if [ "$LIST" = 1 ]; then
+    "$action"
+    exit 0
+fi
+
+available=$(LIST=1 "$action" | tr '\n' ' ')
+for want in $ONLY; do
+    case " $available " in
+    *" $want "*) ;;
+    *)
+        echo "dev $ACTION: no check named '$want' (--list shows them)" >&2
+        exit 1
+        ;;
+    esac
+done
+
+"$action"
+
+if [ -n "$FAILED" ]; then
+    echo "dev $ACTION: failed$FAILED" >&2
+    exit 1
+fi

@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+set -eu
+
+command -v nix >/dev/null 2>&1 || {
+    echo "pre-commit: nix is required - the gate tools live in the dev shell" >&2
+    exit 1
+}
+
+cd "$(git rev-parse --show-toplevel)"
+
+nix develop --no-warn-dirty --command bash -s <<'EOF'
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+dev="$root/scripts/dev"
+
+echo "pre-commit: dev fmt-check"
+"$dev" fmt-check
+
+echo "pre-commit: dev lint"
+"$dev" lint
+
+echo "pre-commit: gitleaks (staged changes)"
+if git rev-parse --verify -q HEAD >/dev/null 2>&1; then
+    gitleaks git --staged --redact --no-banner --log-level warn
+else
+    git diff --cached --name-only --diff-filter=d -z |
+        xargs -0 -r gitleaks dir --redact --no-banner --log-level warn
+fi
+EOF

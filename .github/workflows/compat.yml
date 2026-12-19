@@ -1,0 +1,28 @@
+name: Compat
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [pi-release]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  latest-pi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: cachix/install-nix-action@v32.1.1
+      - run: nix develop --command npm ci
+      - run: >-
+          nix develop --command npm install --no-save --package-lock=false @earendil-works/pi-coding-agent@latest @earendil-works/pi-tui@latest typebox@latest @types/node@latest
+      - run: nix develop --command dev lint
+      - run: nix develop --command dev test

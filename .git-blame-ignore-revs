@@ -1,0 +1,3 @@
+# Commits `git blame` skips, so a line points at its last substantive change
+# instead of a repo-wide formatting sweep. Append the SHA of any such sweep in
+# the commit that makes it; the dev shell registers this file with git.

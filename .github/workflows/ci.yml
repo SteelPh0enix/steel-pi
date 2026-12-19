@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v32.1.1
+      - run: nix flake check --no-build --all-systems
+      - run: nix develop --command npm ci
+      - run: nix develop --command dev fmt-check
+      - run: nix develop --command dev lint
+      - run: nix develop --command dev test
+      - run: nix develop --command dev audit

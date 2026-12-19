@@ -1,0 +1,5 @@
+# yamlfmt drops blank lines by default; here they group the top-level
+# sections and the steps of each workflow.
+formatter:
+  type: basic
+  retain_line_breaks: true

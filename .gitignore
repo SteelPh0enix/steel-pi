@@ -1,0 +1,21 @@
+# direnv state and nix build symlinks - `nix build` suffixes them -<N>-<outname>
+.direnv/
+result
+result-*
+
+# Per-machine variables; .envrc sources this when it exists
+.envrc.private
+
+# Node dependencies
+node_modules/
+
+# Editor / OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+*.log
+
+# Generated reports (coverage, docs)
+generated/
