@@ -9,10 +9,10 @@ which owns the browser.
 
 ## Install
 
-Install the published package through pi:
+Install from the repository through pi:
 
 ```bash
-pi install npm:@steelph0enix/pi-webfetch
+pi install git:github.com/SteelPh0enix/steel-pi
 ```
 
 From a checkout of the `steel-pi` repository, install or load the package

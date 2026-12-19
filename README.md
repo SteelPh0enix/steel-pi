@@ -10,13 +10,13 @@ Pi.dev plugins by SteelPh0enix.
 
 ## Installation
 
-Install a published plugin through pi:
+Install the plugins from this repository through pi:
 
 ```bash
-pi install npm:@steelph0enix/pi-webfetch
+pi install git:github.com/SteelPh0enix/steel-pi
 ```
 
-Or load the checkout directly:
+Or install or load a plugin from a checkout directly:
 
 ```bash
 pi install ./packages/webfetch
