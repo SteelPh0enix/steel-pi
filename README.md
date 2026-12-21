@@ -7,6 +7,7 @@ Pi.dev plugins by SteelPh0enix.
 | Plugin | Package | Description |
 | --- | --- | --- |
 | [webfetch](packages/webfetch/README.md) | `@steelph0enix/pi-webfetch` | Local `web_fetch` and `web_interact` tools backed by agent-browser and Chromium |
+| [searxng](packages/searxng/README.md) | `@steelph0enix/pi-searxng` | Self-hosted SearXNG `web_search` tool |
 
 ## Installation
 

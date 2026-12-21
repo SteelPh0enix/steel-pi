@@ -1,0 +1,25 @@
+{
+  "name": "@steelph0enix/pi-searxng",
+  "version": "0.1.0",
+  "description": "Self-hosted SearXNG web_search tool for pi",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "AGENTS.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}
