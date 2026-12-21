@@ -121,6 +121,38 @@ Test tiers:
 [docs/TESTING.md](docs/TESTING.md) has the worked examples and the multi-line
 formatting rules; read it before writing the tests.
 
+### Testing with the locally installed pi
+
+The dev shell does not provide `pi`; the root devDependency serves the
+automated tiers only. Install pi as described in the
+[pi quickstart](https://pi.dev/docs/latest/quickstart), check it with
+`pi --version`, and update it with `pi update` or the package manager that
+installed it.
+
+To test the latest checkout with the `pi` on your `PATH`, load the package
+explicitly and skip everything configured in settings:
+
+```bash
+pi --no-extensions --extension ./packages/webfetch
+```
+
+`--no-extensions` disables discovered extensions and configured packages, such
+as a git-installed copy of this repository, while the explicit `--extension`
+path still loads the checkout. Local packages load from their resolved path,
+so edits take effect on the next run without reinstalling. For a one-shot
+check:
+
+```bash
+pi --print --no-session --offline --no-extensions \
+  --extension ./packages/webfetch --tools web_fetch,web_interact \
+  "Use web_fetch to read https://example.com and reply with the page title."
+```
+
+`dev test-live` is the automated manual tier: it needs `PI_LIVE_MODEL` (see
+`.envrc.private.example`), agent-browser, Chromium, and model access, and runs
+`node_modules/.bin/pi` from the repo's devDependencies after `npm ci`, loading
+the same checkout package.
+
 ## Commit gate
 
 `.githooks/pre-commit` runs `dev fmt-check`, `dev lint` and gitleaks on the
