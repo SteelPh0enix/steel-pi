@@ -149,9 +149,9 @@ pi --print --no-session --offline --no-extensions \
 ```
 
 `dev test-live` is the automated manual tier: it needs `PI_LIVE_MODEL` (see
-`.envrc.private.example`), agent-browser, Chromium, and model access, and runs
-`node_modules/.bin/pi` from the repo's devDependencies after `npm ci`, loading
-the same checkout package.
+`.envrc.private.example`), agent-browser, Chromium, and model access. On POSIX
+it runs `node_modules/.bin/pi` from the repo's devDependencies after `npm ci`;
+on Windows it runs `pi` from `PATH`. Both load the same checkout package.
 
 ## Commit gate
 

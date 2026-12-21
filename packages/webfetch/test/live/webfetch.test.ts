@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
-const execFileAsync = promisify(execFile);
 const packageRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-const piBin = resolve(packageRoot, "../../node_modules/.bin/pi");
+const piBin = process.platform === "win32" ? "pi" : resolve(packageRoot, "../../node_modules/.bin/pi");
 const FETCH_MARKER = "LIVE_FETCH_MARKER_7F3A";
 const INTERACT_MARKER = "LIVE_INTERACT_MARKER_9C2D";
 
@@ -51,11 +49,24 @@ async function runPi(prompt: string): Promise<{ stdout: string; stderr: string }
     "web_fetch,web_interact",
     prompt,
   ];
-  return execFileAsync(piBin, args, {
+  const child = spawn(piBin, args, {
     env: { ...process.env },
-    timeout: 180_000,
-    maxBuffer: 8 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+    signal: AbortSignal.timeout(180_000),
   });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
+  });
+  const [code, signal] = (await once(child, "close")) as [number | null, NodeJS.Signals | null];
+  if (code !== 0) {
+    throw new Error(`pi exited with code ${code ?? "null"} (signal ${signal ?? "none"}): ${stderr || stdout}`);
+  }
+  return { stdout, stderr };
 }
 
 async function withFixtureServer<T>(fn: (urls: { page: string; interact: string }) => Promise<T>): Promise<T> {
