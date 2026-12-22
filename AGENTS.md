@@ -39,15 +39,17 @@ Each check carries a label, every label runs even after one fails, and the run
 ends with `dev <action>: failed <labels>`. `--list` prints an action's labels;
 `--only LABEL,LABEL` runs a selection and rejects unknown ones.
 
-The dispatcher is a plain shell script, `scripts/dev`: the dev shell only puts
-that directory on PATH, so `./scripts/dev fmt-check` works outside Nix as well,
-given the gate tools by other means.
+The bash dispatcher is `scripts/dev`: the dev shell puts that directory on
+PATH, so `./scripts/dev fmt-check` works outside Nix as well, given the gate
+tools by other means. `scripts/dev.ps1` mirrors the actions for PowerShell 7
+on Windows: it skips a check whose tools are missing with a warning and fails
+when none of the action's checks can run.
 
-A check is one `run LABEL ...` line in the `dev` dispatcher in `scripts/dev`;
-adding a check means adding that line and the matching CI step - the steps and
-the per-tool configuration files are in [docs/TOOLING.md](docs/TOOLING.md). The
-shell also ships difftastic, ripgrep, fd and nvd; none of them is part of a
-gate.
+A check is one `run LABEL ...` line in `scripts/dev` and a matching `Run-Check`
+in `scripts/dev.ps1`; adding a check means adding both and the matching CI step
+- the steps and the per-tool configuration files are in
+[docs/TOOLING.md](docs/TOOLING.md). The shell also ships difftastic, ripgrep,
+fd and nvd; none of them is part of a gate.
 
 The shell registers `.git-blame-ignore-revs` with git, so `git blame` skips the
 SHAs it lists and a line keeps pointing at its last substantive change across

@@ -10,6 +10,10 @@ when a check fails, and ends with the labels that failed; the actions (`fmt`,
 named groups of those lines. `--list` prints a group's labels without running
 them, and `--only` selects a subset.
 
+`scripts/dev.ps1` provides the same actions for PowerShell 7 on Windows. For
+each label it resolves the tools needed, skips a label whose tools are missing
+with a warning, and fails the run when no check in the action can execute.
+
 Where a tool reads a config file, the table says which. A path marked "not
 present" is where the tool would pick one up: writing the file is how the tool
 gets tuned, and the row should then say what was tuned.
@@ -50,10 +54,10 @@ pass and TypeDoc into `generated/docs`.
 
 ## Adding a check
 
-1. Add a `run LABEL command ...` line to the right action in the `dev`
-   dispatcher in `scripts/dev`. Checks select files through `git ls-files`
-   helpers (`files_nix`, `files_sh`, ...), so a new file type gets a helper of
-   its own.
+1. Add a `run LABEL command ...` line to the right action in `scripts/dev` and
+   a matching `Run-Check` with its required tools in `scripts/dev.ps1`. Both
+   select files through `git ls-files`, so a new file type gets a helper or
+   pattern of its own.
 2. Add the matching step to `.github/workflows/ci.yml`: every check CI runs
    must also be in `dev ci`, so a check living on only one side is a bug. The
    flake evaluation step is the one exception - it stays in CI.
