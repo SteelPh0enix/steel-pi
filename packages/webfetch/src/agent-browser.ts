@@ -70,8 +70,11 @@ export interface AgentBrowserOptions {
 
 /** Spawns a command and resolves with stdout, stderr, and exit code. */
 export function spawnCommand(command: string, args: string[], options: RunOptions): Promise<RunResult> {
+  const script = /\.mjs$/i.test(command);
+  const executable = script ? process.execPath : command;
+  const argv = script ? [command, ...args] : args;
   return new Promise((resolveRun, rejectRun) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env: options.env });
+    const child = spawn(executable, argv, { stdio: ["ignore", "pipe", "pipe"], env: options.env });
     let stdout = "";
     let stderr = "";
     let settled = false;

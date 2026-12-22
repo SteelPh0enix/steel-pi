@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAgentBrowser, type RunOptions, type RunResult, spawnCommand } from "../../src/agent-browser.ts";
+import { asError } from "../../src/errors.ts";
 import { needsRender, readFlags } from "../../src/fetch.ts";
 import { createWebfetchExtension } from "../../src/index.ts";
-import { clampChars, clean, clip, MAX_CHARS_CAP, MAX_CHARS_DEFAULT, normalizeUrl } from "../../src/text.ts";
+import { clampChars, clean, clip, hostOf, MAX_CHARS_CAP, MAX_CHARS_DEFAULT, normalizeUrl } from "../../src/text.ts";
 
 const baseDir = mkdtempSync(join(tmpdir(), "webfetch-module-"));
 after(() => rmSync(baseDir, { recursive: true, force: true }));
@@ -369,4 +370,113 @@ test("browser env tolerates a failed version probe", async () => {
   const readCall = calls.find((call) => call.args[0] === "--session");
   assert.equal(readCall?.options.env.AGENT_BROWSER_USER_AGENT, undefined);
   assert.equal(readCall?.options.env.AGENT_BROWSER_IDLE_TIMEOUT_MS, "120000");
+});
+
+/**
+ * GIVEN valid, malformed, AND overlong malformed URLs,
+ *
+ * WHEN hostOf derives the host,
+ *
+ * THEN it returns the URL host or a 40-character prefix.
+ */
+test("hostOf extracts hosts and shortens invalid URLs", () => {
+  assert.equal(hostOf("https://example.test/path?q=1"), "example.test");
+  assert.equal(hostOf("not a url"), "not a url");
+  assert.equal(hostOf("x".repeat(50)), "x".repeat(40));
+});
+
+/**
+ * GIVEN an Error instance AND a non-Error thrown value,
+ *
+ * WHEN asError wraps them,
+ *
+ * THEN it preserves the Error AND stringifies the other value.
+ */
+test("asError wraps non-Error values", () => {
+  const error = new Error("boom");
+  assert.equal(asError(error), error);
+  assert.equal(asError(42).message, "42");
+});
+
+/**
+ * GIVEN an existing file that is not executable,
+ *
+ * WHEN spawnCommand runs it,
+ *
+ * THEN it rejects with the underlying spawn error instead of the install hint.
+ */
+test("spawnCommand surfaces non-ENOENT spawn errors", async () => {
+  const file = join(baseDir, "not-executable.txt");
+  writeFileSync(file, "not executable\n");
+  await assert.rejects(
+    spawnCommand(file, [], { env: { ...process.env }, timeoutMs: 1000 }),
+    (error: unknown) =>
+      error instanceof Error && !error.message.includes("agent-browser not found. Install:"),
+  );
+});
+
+/**
+ * GIVEN no PI_WEBFETCH_BIN override AND a configured browser executable,
+ *
+ * WHEN a browser command runs,
+ *
+ * THEN the default CLI candidates resolve AND the configured browser drives the user agent.
+ */
+test("browser env uses a configured executable and default CLI", async () => {
+  const calls: Array<{ command: string; args: string[]; options: RunOptions }> = [];
+  const browser = createAgentBrowser({
+    env: { AGENT_BROWSER_EXECUTABLE_PATH: "/configured/chrome", PATH: "" },
+    run: async (command, args, options) => {
+      calls.push({ command, args, options });
+      if (args[0] === "--version") return { stdout: "Chromium 142.0.0.0\n", stderr: "", code: 0 };
+      return { stdout: JSON.stringify({ success: true, data: { content: "configured" } }), stderr: "", code: 0 };
+    },
+    profileDir: join(baseDir, "configured-profile"),
+  });
+  const data = await browser.callJson(["read", "https://x.test"], { timeoutMs: 1000 });
+  const readCall = calls.find((call) => call.args[0] === "--session");
+  assert.equal(data.content, "configured");
+  assert.match(String(readCall?.command), /agent-browser$/);
+  assert.equal(readCall?.options.env.AGENT_BROWSER_EXECUTABLE_PATH, "/configured/chrome");
+  assert.match(String(readCall?.options.env.AGENT_BROWSER_USER_AGENT), /Chrome\/142\.0\.0\.0/);
+});
+
+/**
+ * GIVEN no browser overrides AND no PATH entries with a browser,
+ *
+ * WHEN a browser command runs,
+ *
+ * THEN the child env omits the executable and user agent and keeps the idle timeout.
+ */
+test("browser env omits browser fields when no browser is found", async () => {
+  const calls: RunOptions[] = [];
+  const browser = createAgentBrowser({
+    env: { PI_WEBFETCH_BIN: "/opt/fake/agent-browser" },
+    run: async (_command, _args, options) => {
+      calls.push(options);
+      return { stdout: JSON.stringify({ success: true, data: { content: "ok" } }), stderr: "", code: 0 };
+    },
+    profileDir: join(baseDir, "no-browser-profile"),
+  });
+  const data = await browser.callJson(["read", "https://x.test"], { timeoutMs: 1000 });
+  assert.equal(data.content, "ok");
+  assert.equal(calls[0]?.env.AGENT_BROWSER_EXECUTABLE_PATH, undefined);
+  assert.equal(calls[0]?.env.AGENT_BROWSER_USER_AGENT, undefined);
+  assert.equal(calls[0]?.env.AGENT_BROWSER_IDLE_TIMEOUT_MS, "120000");
+});
+
+/**
+ * GIVEN a successful CLI response without a data payload,
+ *
+ * WHEN callJson decodes it,
+ *
+ * THEN it returns an empty object.
+ */
+test("callJson defaults missing payload data to an empty object", async () => {
+  const browser = createAgentBrowser({
+    env: { PI_WEBFETCH_BIN: "/opt/fake/agent-browser", PATH: "" },
+    run: async () => ({ stdout: JSON.stringify({ success: true }), stderr: "", code: 0 }),
+    profileDir: join(baseDir, "empty-data-profile"),
+  });
+  assert.deepEqual(await browser.callJson(["read"], { timeoutMs: 1000 }), {});
 });

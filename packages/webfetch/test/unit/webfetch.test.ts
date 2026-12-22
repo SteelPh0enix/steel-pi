@@ -1494,3 +1494,163 @@ test("web_interact renderResult formats all result states", () => {
     "{success:2.4k chars read}{warning: (truncated)}\n{dim:page body}",
   );
 });
+
+/**
+ * GIVEN an HTTP payload with a URL but no final URL,
+ *
+ * WHEN web_fetch fetches the page,
+ *
+ * THEN details fall back to the payload URL.
+ */
+test("web_fetch falls back to payload URL when final URL is absent", async () => {
+  await withCase(async ({ cwd }) => {
+    const result = await executeTool(fetchTool, { url: "http://example.test/url-only", mode: "http" }, { cwd });
+    assert.equal(textOf(result), "URL_ONLY_MARKER");
+    assert.deepEqual(result.details, {
+      action: "fetch",
+      url: "http://example.test/url-only",
+      status: 200,
+      rendered: false,
+      chars: 15,
+      truncated: false,
+    });
+  });
+});
+
+/**
+ * GIVEN an HTTP payload with no content or URL fields,
+ *
+ * WHEN web_fetch runs in auto mode,
+ *
+ * THEN it treats the body as empty, renders through the browser, and reports the requested URL.
+ */
+test("web_fetch falls back when payload fields are missing", async () => {
+  await withCase(async ({ cwd }) => {
+    resetLog();
+    const result = await executeTool(fetchTool, { url: "http://example.test/bare" }, { cwd });
+    assert.equal(textOf(result), "");
+    assert.deepEqual(result.details, {
+      action: "fetch",
+      url: "http://example.test/bare",
+      status: 200,
+      rendered: true,
+      chars: 0,
+      truncated: false,
+    });
+    assert.deepEqual(
+      agentCalls().map((entry) => entry.argv.slice(4)),
+      [
+        ["read", "http://example.test/bare", "--json"],
+        ["open", "http://example.test/bare"],
+        ["read", "--json"],
+      ],
+    );
+  });
+});
+
+/**
+ * GIVEN a rendered page payload with no content or final URL,
+ *
+ * WHEN web_interact runs goto,
+ *
+ * THEN it returns an empty body and falls back to the requested URL.
+ */
+test("web_interact goto falls back when rendered fields are missing", async () => {
+  await withCase(async ({ cwd }) => {
+    const result = await executeTool(interactTool, { action: "goto", url: "http://example.test/bare" }, { cwd });
+    assert.equal(textOf(result), "");
+    assert.deepEqual(result.details, {
+      action: "goto",
+      url: "http://example.test/bare",
+      rendered: true,
+      chars: 0,
+      truncated: false,
+    });
+  });
+});
+
+/**
+ * GIVEN a rendered page payload with no content or final URL,
+ *
+ * WHEN web_interact reads it with text,
+ *
+ * THEN it returns an empty body with no URL detail.
+ */
+test("web_interact text falls back when rendered content is missing", async () => {
+  await withCase(async ({ cwd }) => {
+    await executeTool(interactTool, { action: "goto", url: "http://example.test/bare" }, { cwd });
+    const result = await executeTool(interactTool, { action: "text" }, { cwd });
+    assert.equal(textOf(result), "");
+    assert.deepEqual(result.details, {
+      action: "text",
+      url: undefined,
+      rendered: true,
+      chars: 0,
+      truncated: false,
+    });
+  });
+});
+
+/**
+ * GIVEN a screenshot request without a target,
+ *
+ * WHEN web_interact captures it,
+ *
+ * THEN it omits the target and passes only the command and PNG path.
+ */
+test("web_interact screenshot omits absent target", async () => {
+  await withCase(async ({ cwd }) => {
+    resetLog();
+    const result = await executeTool(interactTool, { action: "screenshot" }, { cwd });
+    const image = result.content.find((item) => item.type === "image");
+    assert.ok(image);
+    const call = agentCalls()[0].argv.slice(4);
+    assert.equal(call.length, 2);
+    assert.equal(call[0], "screenshot");
+    assert.match(String(call[1]), /pi-webfetch-\d+\.png$/);
+  });
+});
+
+/**
+ * GIVEN renderCall arguments without a URL,
+ *
+ * WHEN web_fetch renderCall formats them,
+ *
+ * THEN it renders an empty URL segment.
+ */
+test("web_fetch renderCall tolerates a missing URL", () => {
+  assert.equal(renderCall(fetchTool, {}), "{toolTitle:*web_fetch *}{accent:}");
+});
+
+/**
+ * GIVEN a fetch result without details or content,
+ *
+ * WHEN renderResult formats it in expanded mode,
+ *
+ * THEN it renders zero chars, the HTTP label, and an empty preview.
+ */
+test("web_fetch renderResult tolerates missing details and content", () => {
+  assert.equal(renderResult(fetchTool, { content: [] }, true), "{success:0 chars}{dim: http}\n{dim:}");
+});
+
+/**
+ * GIVEN an error result without text content or error details,
+ *
+ * WHEN renderResult formats it,
+ *
+ * THEN it renders the unknown-error fallback.
+ */
+test("web_fetch renderResult reports unknown errors without text", () => {
+  assert.equal(renderResult(fetchTool, { content: [] }, false, true), "{error:Error: Unknown error}");
+});
+
+/**
+ * GIVEN an expanded web_interact result without details or content,
+ *
+ * WHEN renderResult formats it,
+ *
+ * THEN it renders done and an empty preview.
+ */
+test("web_interact renderResult tolerates empty expanded results", () => {
+  assert.equal(renderResult(interactTool, { content: [] }, true), "{success:done}\n{dim:}");
+});

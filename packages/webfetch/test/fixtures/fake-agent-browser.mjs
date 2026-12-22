@@ -93,6 +93,8 @@ function pathnameOf(url) {
 
 function responseFor(url, rendered, state, flags) {
   const path = pathnameOf(url);
+  if (path === "/bare") return { status: 200 };
+  if (path === "/url-only") return { content: "URL_ONLY_MARKER", status: 200, url };
   let content;
   switch (path) {
     case "/bot-wall":
