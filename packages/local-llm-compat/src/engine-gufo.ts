@@ -15,6 +15,23 @@ interface GufoBody {
   data?: unknown;
 }
 
+function isGufoEntry(raw: unknown): raw is GufoModel & { id: string } {
+  if (typeof raw !== "object" || raw === null) return false;
+  const entry = raw as GufoModel;
+  return entry.owned_by === "gufo" && typeof entry.id === "string" && entry.capability === undefined;
+}
+
+function gufoModel(entry: GufoModel & { id: string }, discoverable: boolean): EngineModel {
+  return {
+    id: entry.id,
+    matchKeys: [entry.id],
+    contextWindow: positiveNumber(entry.context_length),
+    input: inputFromModalities(entry.architecture?.input_modalities),
+    policy: CHAT_TEMPLATE_THINKING_POLICY,
+    discoverable,
+  };
+}
+
 /** Adapter for Gufo `/v1/models` responses. */
 export const gufoAdapter: EngineAdapter = {
   id: "gufo",
@@ -23,19 +40,8 @@ export const gufoAdapter: EngineAdapter = {
     if (!body || !Array.isArray(body.data)) return undefined;
     const models: EngineModel[] = [];
     for (const raw of body.data) {
-      if (typeof raw !== "object" || raw === null) continue;
-      const entry = raw as GufoModel;
-      if (entry.owned_by !== "gufo" || typeof entry.id !== "string" || entry.capability !== undefined) {
-        continue;
-      }
-      models.push({
-        id: entry.id,
-        matchKeys: [entry.id],
-        contextWindow: positiveNumber(entry.context_length),
-        input: inputFromModalities(entry.architecture?.input_modalities),
-        policy: CHAT_TEMPLATE_THINKING_POLICY,
-        discoverable: models.length === 0,
-      });
+      if (!isGufoEntry(raw)) continue;
+      models.push(gufoModel(raw, models.length === 0));
     }
     return models.length > 0 ? models : undefined;
   },

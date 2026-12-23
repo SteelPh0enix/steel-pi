@@ -108,37 +108,42 @@ export function templateThinking(
   };
 }
 
-/** Turns template analysis into the reasoning metadata applied to a model config. */
-export function thinkingPolicy(template: TemplateThinking | undefined): ThinkingPolicy | undefined {
-  if (!template) return undefined;
-  const named = template.efforts.length > 0;
-  const ownEffort = template.effortName !== undefined && template.effortName !== "reasoning_effort";
-  const driven = template.switchName !== undefined || ownEffort;
-  if (!driven) {
-    if (template.effortCap !== true) {
-      if (template.effortCap === false && template.effortName === undefined) {
-        return {
-          reasoning: template.emitsThinking,
-          label: template.emitsThinking ? "thinking tags" : "none",
-        };
-      }
-      return undefined;
-    }
-    const levels = levelsIn(template.efforts);
-    if (!named) {
+function drivenByTemplate(template: TemplateThinking): boolean {
+  if (template.switchName !== undefined) return true;
+  return template.effortName !== undefined && template.effortName !== "reasoning_effort";
+}
+
+function levelSuffix(efforts: string[]): string {
+  return ` (${levelsIn(efforts).join(", ") || "none"})`;
+}
+
+function effortPolicy(template: TemplateThinking): ThinkingPolicy | undefined {
+  if (template.effortCap !== true) {
+    if (template.effortCap === false && template.effortName === undefined) {
       return {
-        reasoning: true,
-        supportsReasoningEffort: true,
-        label: "reasoning_effort (unvalidated)",
+        reasoning: template.emitsThinking,
+        label: template.emitsThinking ? "thinking tags" : "none",
       };
     }
+    return undefined;
+  }
+  if (template.efforts.length === 0) {
     return {
       reasoning: true,
       supportsReasoningEffort: true,
-      thinkingLevelMap: effortMap(template.efforts),
-      label: `reasoning_effort (${levels.join(", ") || "none"})`,
+      label: "reasoning_effort (unvalidated)",
     };
   }
+  return {
+    reasoning: true,
+    supportsReasoningEffort: true,
+    thinkingLevelMap: effortMap(template.efforts),
+    label: `reasoning_effort${levelSuffix(template.efforts)}`,
+  };
+}
+
+function chatTemplatePolicy(template: TemplateThinking): ThinkingPolicy {
+  const named = template.efforts.length > 0;
   const kwargs: Record<string, unknown> = {};
   if (template.switchName !== undefined) {
     kwargs[template.switchName] = { $var: "thinking.enabled" };
@@ -152,7 +157,7 @@ export function thinkingPolicy(template: TemplateThinking | undefined): Thinking
     kwargs.preserve_thinking = true;
   }
   const sentKeys = Object.keys(kwargs).filter((key) => key !== "preserve_thinking");
-  const levels = named && effortSent ? ` (${levelsIn(template.efforts).join(", ") || "none"})` : "";
+  const levels = named && effortSent ? levelSuffix(template.efforts) : "";
   return {
     reasoning: true,
     thinkingFormat: "chat-template",
@@ -161,4 +166,10 @@ export function thinkingPolicy(template: TemplateThinking | undefined): Thinking
     ...(named && effortSent ? { thinkingLevelMap: effortMap(template.efforts) } : {}),
     label: `${sentKeys.join("+")}${levels}`,
   };
+}
+
+/** Turns template analysis into the reasoning metadata applied to a model config. */
+export function thinkingPolicy(template: TemplateThinking | undefined): ThinkingPolicy | undefined {
+  if (!template) return undefined;
+  return drivenByTemplate(template) ? chatTemplatePolicy(template) : effortPolicy(template);
 }

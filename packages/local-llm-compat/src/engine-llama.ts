@@ -1,6 +1,11 @@
-import { inputFromModalities, inputFromVision, positiveInteger, positiveNumber } from "./engine-helpers.ts";
+import {
+  inputFromModalities,
+  inputFromVision,
+  positiveInteger,
+  positiveNumber,
+} from "./engine-helpers.ts";
 import { templateThinking, thinkingPolicy } from "./thinking.ts";
-import type { EngineAdapter, EngineModel, TemplateCaps } from "./types.ts";
+import type { EngineAdapter, EngineContext, EngineModel, EnginePool, ModelInput, TemplateCaps } from "./types.ts";
 
 interface LlamaEntry {
   id?: unknown;
@@ -19,6 +24,8 @@ interface LlamaEntry {
     args?: unknown;
   } | null;
 }
+
+type IdentifiedLlamaEntry = LlamaEntry & { id: string };
 
 interface LlamaProps {
   role?: unknown;
@@ -39,6 +46,25 @@ interface LlamaModelsBody {
   data?: unknown;
 }
 
+interface LlamaServer {
+  props: LlamaProps;
+  router: boolean;
+  autoload: boolean;
+}
+
+interface LlamaLaunchArgs {
+  requestedContext?: number;
+  parallel: number;
+  kvUnified: boolean;
+  embedding: boolean;
+}
+
+interface ResolvedContext {
+  contextWindow?: number;
+  requestedContext?: number;
+  pool?: EnginePool;
+}
+
 function flagValue(args: string[], ...flags: string[]): string | undefined {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
@@ -55,22 +81,121 @@ function flagValue(args: string[], ...flags: string[]): string | undefined {
 }
 
 function requestedContext(args: string[]): number | undefined {
-  const value = flagValue(args, "--ctx-size", "-ctx", "-c");
-  return positiveInteger(Number(value));
+  return positiveInteger(Number(flagValue(args, "--ctx-size", "-ctx", "-c")));
 }
 
 function parallelOf(args: string[]): number {
-  const value = flagValue(args, "-np", "--parallel");
-  return positiveInteger(Number(value)) ?? 1;
+  return positiveInteger(Number(flagValue(args, "-np", "--parallel"))) ?? 1;
 }
 
-function routable(entry: LlamaEntry, autoload: boolean): boolean {
+function parseLaunchArgs(rawArgs: unknown): LlamaLaunchArgs {
+  const args = Array.isArray(rawArgs) ? (rawArgs as string[]) : [];
+  return {
+    requestedContext: requestedContext(args),
+    parallel: parallelOf(args),
+    kvUnified: args.includes("--kv-unified") && !args.includes("--no-kv-unified"),
+    embedding: args.includes("--embeddings") || args.includes("--pooling"),
+  };
+}
+
+function isLlamaProps(value: unknown): value is LlamaProps {
+  if (typeof value !== "object" || value === null) return false;
+  const props = value as LlamaProps;
+  return props.role === "router" || typeof props.model_alias === "string" || props.chat_template_caps !== undefined;
+}
+
+function isLlamaEntry(value: unknown): value is IdentifiedLlamaEntry {
+  if (typeof value !== "object" || value === null) return false;
+  const entry = value as LlamaEntry;
+  return "id" in entry && typeof entry.id === "string";
+}
+
+function isActiveStatus(status: unknown): boolean {
+  return status === "loaded" || status === "sleeping";
+}
+
+function routable(entry: IdentifiedLlamaEntry, autoload: boolean): boolean {
   const status = entry.status;
   return (
-    status?.value === "loaded" ||
-    status?.value === "sleeping" ||
+    isActiveStatus(status?.value) ||
     (autoload && status?.value === "unloaded" && !status.failed && entry.source === "preset")
   );
+}
+
+async function effectiveProps(
+  ctx: EngineContext,
+  signal: AbortSignal | undefined,
+  entry: IdentifiedLlamaEntry,
+  server: LlamaServer,
+): Promise<LlamaProps | undefined> {
+  if (!server.router) return server.props;
+  if (!isActiveStatus(entry.status?.value)) return undefined;
+  const query = new URLSearchParams({ model: entry.id, autoload: "false" }).toString();
+  return ctx.getJson<LlamaProps>(`${ctx.root}/props?${query}`, signal);
+}
+
+function liveContextWindow(effective: LlamaProps | undefined, entry: IdentifiedLlamaEntry): number | undefined {
+  return (
+    positiveNumber(effective?.default_generation_settings?.n_ctx) ??
+    positiveNumber(entry.context_length) ??
+    positiveNumber(entry.meta?.n_ctx)
+  );
+}
+
+function contextMetrics(
+  live: number | undefined,
+  requested: number | undefined,
+  parallel: number,
+  sharedKv: boolean,
+): ResolvedContext {
+  if (!sharedKv) return { contextWindow: live, requestedContext: requested };
+  const poolTotal = live ?? requested;
+  return {
+    contextWindow: live === undefined ? undefined : Math.floor(live / parallel),
+    requestedContext: requested === undefined ? undefined : Math.floor(requested / parallel),
+    pool: poolTotal === undefined ? undefined : { pool: poolTotal, slots: parallel },
+  };
+}
+
+function modelInput(effective: LlamaProps | undefined, entry: IdentifiedLlamaEntry): ModelInput[] | undefined {
+  const vision = effective?.modalities?.vision;
+  if (typeof vision === "boolean") return inputFromVision(vision);
+  return inputFromModalities(entry.architecture?.input_modalities);
+}
+
+function matchKeysFor(entry: IdentifiedLlamaEntry): string[] {
+  const aliases = Array.isArray(entry.aliases)
+    ? entry.aliases.filter((alias): alias is string => typeof alias === "string")
+    : [];
+  return [...new Set([entry.id, ...aliases, entry.id.toLowerCase()])];
+}
+
+function isDiscoverable(entry: IdentifiedLlamaEntry, launch: LlamaLaunchArgs, server: LlamaServer): boolean {
+  if (launch.embedding) return false;
+  return !server.router || routable(entry, server.autoload);
+}
+
+async function resolveEntry(
+  ctx: EngineContext,
+  signal: AbortSignal | undefined,
+  entry: IdentifiedLlamaEntry,
+  server: LlamaServer,
+): Promise<EngineModel> {
+  const launch = parseLaunchArgs(entry.status?.args);
+  const effective = await effectiveProps(ctx, signal, entry, server);
+  const parallel = positiveInteger(effective?.total_slots) ?? launch.parallel;
+  const sharedKv = launch.kvUnified && parallel > 1;
+  const context = contextMetrics(liveContextWindow(effective, entry), launch.requestedContext, parallel, sharedKv);
+  return {
+    id: entry.id,
+    matchKeys: matchKeysFor(entry),
+    contextWindow: context.contextWindow,
+    requestedContext: context.requestedContext,
+    input: modelInput(effective, entry),
+    policy: thinkingPolicy(templateThinking(effective)),
+    ...(context.pool ? { pool: context.pool } : {}),
+    discoverable: isDiscoverable(entry, launch, server),
+  };
 }
 
 /** Adapter for llama.cpp `/props` and `/v1/models` responses. */
@@ -78,68 +203,18 @@ export const llamaAdapter: EngineAdapter = {
   id: "llama.cpp",
   async resolve(ctx, signal): Promise<EngineModel[] | undefined> {
     const propsBody = await ctx.getJson<unknown>(`${ctx.root}/props`, signal);
-    if (typeof propsBody !== "object" || propsBody === null) return undefined;
-    const props = propsBody as LlamaProps;
-    if (props.role !== "router" && typeof props.model_alias !== "string" && props.chat_template_caps === undefined) {
-      return undefined;
-    }
+    if (!isLlamaProps(propsBody)) return undefined;
     const body = await ctx.getJson<LlamaModelsBody>(`${ctx.root}/v1/models`, signal);
     const rawData = body?.data;
-    const entries = Array.isArray(rawData)
-      ? rawData.filter((entry): entry is LlamaEntry & { id: string } => {
-          if (typeof entry !== "object" || entry === null) return false;
-          return "id" in entry && typeof entry.id === "string";
-        })
-      : [];
-    const router = props.role === "router";
-    const autoload = props.models_autoload === true;
+    const entries = Array.isArray(rawData) ? rawData.filter(isLlamaEntry) : [];
+    const server: LlamaServer = {
+      props: propsBody,
+      router: propsBody.role === "router",
+      autoload: propsBody.models_autoload === true,
+    };
     const models: EngineModel[] = [];
     for (const entry of entries) {
-      const status = entry.status;
-      const rawArgs = status?.args;
-      const args = Array.isArray(rawArgs) ? (rawArgs as string[]) : [];
-      let effective: LlamaProps | undefined;
-      if (!router) {
-        effective = props;
-      } else if (status?.value === "loaded" || status?.value === "sleeping") {
-        const query = new URLSearchParams({ model: entry.id, autoload: "false" }).toString();
-        effective = await ctx.getJson<LlamaProps>(`${ctx.root}/props?${query}`, signal);
-      }
-      const parallel = positiveInteger(effective?.total_slots) ?? parallelOf(args);
-      const liveRaw =
-        positiveNumber(effective?.default_generation_settings?.n_ctx) ??
-        positiveNumber(entry.context_length) ??
-        positiveNumber(entry.meta?.n_ctx);
-      const requestedRaw = requestedContext(args);
-      const kvUnified = args.includes("--kv-unified") && !args.includes("--no-kv-unified");
-      const shared = kvUnified && parallel > 1;
-      const contextWindow = shared && liveRaw !== undefined ? Math.floor(liveRaw / parallel) : liveRaw;
-      const requested = shared && requestedRaw !== undefined ? Math.floor(requestedRaw / parallel) : requestedRaw;
-      const poolTotal = shared ? (liveRaw ?? requestedRaw) : undefined;
-      const pool = poolTotal !== undefined ? { pool: poolTotal, slots: parallel } : undefined;
-      const vision = effective?.modalities?.vision;
-      const input =
-        typeof vision === "boolean"
-          ? inputFromVision(vision)
-          : inputFromModalities(entry.architecture?.input_modalities);
-      const policy = thinkingPolicy(templateThinking(effective));
-      const rawAliases = entry.aliases;
-      const aliases = Array.isArray(rawAliases)
-        ? rawAliases.filter((alias): alias is string => typeof alias === "string")
-        : [];
-      const matchKeys = [...new Set([entry.id, ...aliases, entry.id.toLowerCase()])];
-      const embedding = args.includes("--embeddings") || args.includes("--pooling");
-      const discoverable = router ? routable(entry, autoload) && !embedding : !embedding;
-      models.push({
-        id: entry.id,
-        matchKeys,
-        contextWindow,
-        requestedContext: requested,
-        input,
-        policy,
-        ...(pool ? { pool } : {}),
-        discoverable,
-      });
+      models.push(await resolveEntry(ctx, signal, entry, server));
     }
     return models;
   },
