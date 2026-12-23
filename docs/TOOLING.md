@@ -29,7 +29,7 @@ gets tuned, and the row should then say what was tuned.
 | Biome | `biome.json` - `packages/**`, `scripts/*.mjs`, `package.json`, `typedoc.config.mjs`, `tsconfig.json`, `biome.json`; 2-space/120-column formatting, double quotes, recommended lint rules, organized imports. `fmt` runs `biome check --write .`; `fmt-check` runs `biome ci --linter-enabled=false .`; `lint` runs `biome lint .` |
 | TypeScript | `tsconfig.json` - strict, no-emit check of `packages/*/src/**/*.ts` and `packages/*/test/**/*.ts`; `lint` runs `tsc --noEmit` |
 | TypeDoc | `typedoc.config.mjs` - documents `packages/*/src/*.ts` into `generated/docs`, requires exported symbols and members to have doc comments; `dev docs` runs `node_modules/.bin/typedoc` |
-| lcov | no config file; `genhtml` renders `generated/coverage/lcov.info` with branch coverage into `generated/coverage/html` during `dev coverage` and `dev docs` |
+| lcov | no config file; `genhtml` renders `generated/coverage/lcov.info` with branch coverage and dark mode into `generated/coverage/html` during `dev coverage` and `dev docs` |
 | shellcheck | arguments only; one run per file with `-x`, from that file's own directory, so `source=` directives resolve (a `.shellcheckrc` in the file's directory or any parent above it still applies). `.envrc` carries a bash shebang so shellcheck recognizes it |
 | statix | `.statix.toml`, not present; `disabled = [ "rule" ]` |
 | deadnix | no config file; `--fail` turns dead code into an error. Reads `files_nix`, so `.gitignore` decides what it sees, as with nixfmt |

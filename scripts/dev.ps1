@@ -192,6 +192,7 @@ function Invoke-Coverage {
         '--ignore-errors',
         'inconsistent,inconsistent',
         '--quiet',
+        '--dark-mode',
         '--output-directory',
         'generated/coverage/html',
         'generated/coverage/lcov.info'

@@ -130,7 +130,7 @@ generate_coverage() {
         --test-reporter=lcov \
         --test-reporter-destination=generated/coverage/lcov.info \
         packages/*/test/unit/*.test.ts
-    genhtml --branch-coverage --ignore-errors inconsistent,inconsistent --quiet --output-directory generated/coverage/html generated/coverage/lcov.info
+    genhtml --branch-coverage --ignore-errors inconsistent,inconsistent --quiet --dark-mode --output-directory generated/coverage/html generated/coverage/lcov.info
     node scripts/coverage-summary.mjs generated/coverage/lcov.info >generated/coverage/summary.md
     node --test packages/*/test/pi/*.test.ts
 }
