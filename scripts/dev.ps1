@@ -86,7 +86,7 @@ function Test-Wanted {
     if ($script:Only.Count -eq 0) {
         return $true
     }
-    return $script:Only -ccontains $Label
+    return $script:Only -contains $Label
 }
 
 function Invoke-Check {

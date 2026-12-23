@@ -410,8 +410,7 @@ test("spawnCommand surfaces non-ENOENT spawn errors", async () => {
   writeFileSync(file, "not executable\n");
   await assert.rejects(
     spawnCommand(file, [], { env: { ...process.env }, timeoutMs: 1000 }),
-    (error: unknown) =>
-      error instanceof Error && !error.message.includes("agent-browser not found. Install:"),
+    (error: unknown) => error instanceof Error && !error.message.includes("agent-browser not found. Install:"),
   );
 });
 

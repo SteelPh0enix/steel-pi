@@ -47,6 +47,7 @@ when none of the action's checks can run.
 
 A check is one `run LABEL ...` line in `scripts/dev` and a matching `Run-Check`
 in `scripts/dev.ps1`; adding a check means adding both and the matching CI step
+
 - the steps and the per-tool configuration files are in
 [docs/TOOLING.md](docs/TOOLING.md). The shell also ships difftastic, ripgrep,
 fd and nvd; none of them is part of a gate.
