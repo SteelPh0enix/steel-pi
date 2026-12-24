@@ -1,9 +1,4 @@
-import {
-  inputFromModalities,
-  inputFromVision,
-  positiveInteger,
-  positiveNumber,
-} from "./engine-helpers.ts";
+import { inputFromModalities, inputFromVision, positiveInteger, positiveNumber } from "./engine-helpers.ts";
 import { templateThinking, thinkingPolicy } from "./thinking.ts";
 import type { EngineAdapter, EngineContext, EngineModel, EnginePool, ModelInput, TemplateCaps } from "./types.ts";
 

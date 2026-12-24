@@ -7,10 +7,7 @@ const EFFORT_LITERAL_PATTERN = new RegExp(EFFORT_LITERAL, "g");
 const EFFORT_EQUALS_LITERAL = new RegExp(`${EFFORT_NAME}\\s*==\\s*${EFFORT_LITERAL}`, "g");
 const LITERAL_EQUALS_EFFORT = new RegExp(`${EFFORT_LITERAL}\\s*==\\s*${EFFORT_NAME}`, "g");
 const EFFORT_IN_LIST = new RegExp(`${EFFORT_NAME}[^\\n]{0,80}?\\bin \\(([^)]{1,160})\\)`, "g");
-const EFFORT_DEFAULT_LITERAL = new RegExp(
-  `${EFFORT_NAME}\\s*\\|\\s*default\\(\\s*${EFFORT_LITERAL}`,
-  "g",
-);
+const EFFORT_DEFAULT_LITERAL = new RegExp(`${EFFORT_NAME}\\s*\\|\\s*default\\(\\s*${EFFORT_LITERAL}`, "g");
 const EFFORT_VARIABLE = /(?<![\w.])([a-z_]*reasoning_effort)(?![\w.])/g;
 const THINKING_VARIABLE = /(?<![\w.])([a-z0-9_]*thinking[a-z0-9_]*)(?![\w.])/g;
 const PRESERVE_THINKING = /(?<![\w.])preserve_thinking(?![\w.])/;
