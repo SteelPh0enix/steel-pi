@@ -108,6 +108,13 @@ function httpErrorMessage(response: Response, body: string, base: string): strin
   return `SearXNG HTTP ${response.status} from ${base}: ${clean(body, ERROR_BODY_LIMIT) || response.statusText}`;
 }
 
+function requestError(err: unknown, base: string, timeoutMs: number): Error {
+  if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+    return new Error(`SearXNG request timed out after ${timeoutMs / 1000}s: ${base}`);
+  }
+  return new Error(`Could not reach SearXNG at ${base}: ${errMessage(err)}. Set SEARXNG_URL to the instance URL.`);
+}
+
 function parsePayload(text: string, base: string): SearxResponse {
   let parsed: unknown;
   try {
@@ -138,10 +145,7 @@ export function createSearxngClient(options: SearxngOptions = {}): SearxngClient
         text = await response.text();
       } catch (err) {
         if (signal?.aborted) throw asError(err);
-        if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
-          throw new Error(`SearXNG request timed out after ${timeoutMs / 1000}s: ${base}`);
-        }
-        throw new Error(`Could not reach SearXNG at ${base}: ${errMessage(err)}. Set SEARXNG_URL to the instance URL.`);
+        throw requestError(err, base, timeoutMs);
       } finally {
         linked.cleanup();
       }

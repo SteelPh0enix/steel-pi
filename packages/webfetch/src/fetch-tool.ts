@@ -33,41 +33,47 @@ function writeFileSyncSafe(path: string, content: string): void {
   writeFileSync(path, content);
 }
 
-function deliverResult({ data, url, rendered, maxChars, saveTo, cwd }: DeliveryContext): AgentToolResult<FetchDetails> {
-  const finalUrl = data.finalUrl || data.url || url;
-  const saveTarget = saveTo?.trim();
-  if (saveTarget) {
-    const body = cleanNewlines(data.content ?? "");
-    const path = isAbsolute(saveTarget) ? saveTarget : resolve(cwd, saveTarget);
-    try {
-      writeFileSyncSafe(path, body);
-    } catch (err) {
-      const reason = `could not save to ${path}: ${errMessage(err)}`;
-      const result = readResultFromBody(
-        body,
-        maxChars,
-        { action: "fetch", url, finalUrl, status: data.status, rendered, error: reason },
-        "re-run with filter=…, or a writable save_to=",
-      );
-      return {
-        ...result,
-        content: [
-          { type: "text" as const, text: `${reason}. The body follows instead.\n\n${firstText(result.content) ?? ""}` },
-        ],
-      };
-    }
-    const preview = body.slice(0, PREVIEW_CHARS);
+function deliverSavedResult(
+  { data, url, rendered, maxChars, cwd }: DeliveryContext,
+  finalUrl: string,
+  saveTarget: string,
+): AgentToolResult<FetchDetails> {
+  const body = cleanNewlines(data.content ?? "");
+  const path = isAbsolute(saveTarget) ? saveTarget : resolve(cwd, saveTarget);
+  try {
+    writeFileSyncSafe(path, body);
+  } catch (err) {
+    const reason = `could not save to ${path}: ${errMessage(err)}`;
+    const result = readResultFromBody(
+      body,
+      maxChars,
+      { action: "fetch", url, finalUrl, status: data.status, rendered, error: reason },
+      "re-run with filter=…, or a writable save_to=",
+    );
     return {
+      ...result,
       content: [
-        {
-          type: "text",
-          text: `Saved ${body.length} chars to ${path}\n\n${preview}${body.length > preview.length ? "\n…" : ""}`,
-        },
+        { type: "text" as const, text: `${reason}. The body follows instead.\n\n${firstText(result.content) ?? ""}` },
       ],
-      details: { action: "fetch", url, finalUrl, status: data.status, rendered, chars: body.length, savedTo: path },
     };
   }
+  const preview = body.slice(0, PREVIEW_CHARS);
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Saved ${body.length} chars to ${path}\n\n${preview}${body.length > preview.length ? "\n…" : ""}`,
+      },
+    ],
+    details: { action: "fetch", url, finalUrl, status: data.status, rendered, chars: body.length, savedTo: path },
+  };
+}
 
+function deliverResult(context: DeliveryContext): AgentToolResult<FetchDetails> {
+  const { data, url, rendered, maxChars, saveTo } = context;
+  const finalUrl = data.finalUrl || data.url || url;
+  const saveTarget = saveTo?.trim();
+  if (saveTarget) return deliverSavedResult(context, finalUrl, saveTarget);
   return readResult(
     data.content ?? "",
     maxChars,

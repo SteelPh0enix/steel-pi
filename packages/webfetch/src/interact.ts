@@ -83,7 +83,7 @@ async function doScroll(
   signal?: AbortSignal,
 ): Promise<AgentToolResult<FetchDetails>> {
   const direction = params.direction ?? "down";
-  const pixels = params.pixels && params.pixels > 0 ? Math.trunc(params.pixels) : DEFAULT_SCROLL_PX;
+  const pixels = params.pixels !== undefined && params.pixels > 0 ? Math.trunc(params.pixels) : DEFAULT_SCROLL_PX;
   await browser.callCli(["scroll", direction, String(pixels)], { timeoutMs: BROWSER_TIMEOUT_MS, signal });
   return ack(`scrolled ${direction} ${pixels}px`, "scroll");
 }

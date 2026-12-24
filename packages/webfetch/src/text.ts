@@ -19,7 +19,7 @@ export function clean(value: unknown, limit: number): string {
 
 /** Normalizes max_chars to a positive integer within the default and cap range. */
 export function clampChars(value: number | undefined): number {
-  return value && value > 0 ? Math.min(MAX_CHARS_CAP, Math.trunc(value)) : MAX_CHARS_DEFAULT;
+  return value !== undefined && value > 0 ? Math.min(MAX_CHARS_CAP, Math.trunc(value)) : MAX_CHARS_DEFAULT;
 }
 
 /** Result of clipping a body to a character limit. */

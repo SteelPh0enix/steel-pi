@@ -45,11 +45,8 @@ export function registerInteractTool(pi: ExtensionAPI, browser: AgentBrowser): v
 
     renderCall(args, theme) {
       const action = clean(String(args.action ?? ""), 20);
-      const target = args.target
-        ? theme.fg("muted", ` ${clean(String(args.target), 30)}`)
-        : args.url
-          ? theme.fg("muted", ` ${clean(String(args.url), 30)}`)
-          : "";
+      const label = args.target || args.url;
+      const target = label ? theme.fg("muted", ` ${clean(String(label), 30)}`) : "";
       return new Text(theme.fg("toolTitle", theme.bold("web_interact ")) + theme.fg("accent", action) + target, 0, 0);
     },
 
