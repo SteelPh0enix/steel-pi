@@ -533,9 +533,9 @@ test("crucible mounts, is never injected or slots-polled, and is scraped for met
  *
  * WHEN the first token lands, the next scrape captures the baseline, and the KV pages then grow by eight,
  *
- * THEN the bar's used follows KV tokens AND out/tg follow the growth since the first token.
+ * THEN the bar's used follows KV tokens AND out follows the growth since the first token, while tg stays blank.
  */
-test("crucible live KV drives used, out and tg during generation", async () => {
+test("crucible live KV drives used and out during generation", async () => {
   const world = makeWorld();
   const fake = world.makeCtx({ origin: CRUCIBLE });
   await world.fire("session_start", {}, fake.ctx);
@@ -552,7 +552,7 @@ test("crucible live KV drives used, out and tg during generation", async () => {
   await world.clock.tick(2000);
   const line = fake.lines()[0] ?? "";
   assert.match(line, /\bout\s+512\b/);
-  assert.match(line, /\btg\s+128\b/);
+  assert.match(line, /\btg\s+—/);
   assert.match(line, /\bfl\s+1\/2/);
   assert.match(fake.lines()[1] ?? "", /6,144/);
   await world.fire("agent_end", {}, fake.ctx);
@@ -563,9 +563,9 @@ test("crucible live KV drives used, out and tg during generation", async () => {
  *
  * WHEN generation starts, the next scrape captures the baseline, and the terminal timings later arrive,
  *
- * THEN pp is estimated from KV tokens over time-to-first-token AND the server's pp replaces it.
+ * THEN pp/tg stay dark during generation AND land on the terminal timings.
  */
-test("crucible pp estimate appears after first token and yields to terminal timings", async () => {
+test("crucible pp/tg stay dark until the terminal timings land them", async () => {
   const world = makeWorld();
   const fake = world.makeCtx({ origin: CRUCIBLE });
   await world.fire("session_start", {}, fake.ctx);
@@ -576,7 +576,7 @@ test("crucible pp estimate appears after first token and yields to terminal timi
   await world.clock.tick(2000);
   assert.match(fake.lines()[0] ?? "", /\bout\s+0\b/);
   assert.match(fake.lines()[0] ?? "", /\btg\s+—/);
-  assert.match(fake.lines()[0] ?? "", /\bpp\s+1\.4k\b/);
+  assert.match(fake.lines()[0] ?? "", /\bpp\s+—/);
   await world.fire(
     "provider_stream_event",
     { data: { timings: { prompt_per_second: 900, prompt_n: 6000, predicted_n: 100, predicted_per_second: 50 } } },
@@ -608,29 +608,6 @@ test("crucible live KV baseline is captured on the first scrape after the first 
   await world.clock.tick(2000);
   assert.match(fake.lines()[0] ?? "", /\bout\s+512\b/);
   assert.match(fake.lines()[1] ?? "", /6,144/);
-  await world.fire("agent_end", {}, fake.ctx);
-});
-
-/**
- * GIVEN a crucible request with only 128 KV tokens materialized at generation start,
- *
- * WHEN the first token lands a second in,
- *
- * THEN no pp estimate is shown AND out stays at zero.
- */
-test("crucible pp estimate stays off below 200 baseline tokens", async () => {
-  const world = makeWorld();
-  world.setCrucibleKv(2, 0);
-  const fake = world.makeCtx({ origin: CRUCIBLE });
-  await world.fire("session_start", {}, fake.ctx);
-  await flush();
-  await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
-  await flush();
-  await world.clock.tick(1000);
-  await world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
-  await world.clock.tick(1000);
-  assert.match(fake.lines()[0] ?? "", /\bpp\s+—/);
-  assert.match(fake.lines()[0] ?? "", /\bout\s+0\b/);
   await world.fire("agent_end", {}, fake.ctx);
 });
 

@@ -39,12 +39,10 @@ from the right in the order below; the identity on the bottom line gives way bef
 
 There are no approximate values: a speed, a prompt size or a prefill percentage is shown only when
 the server has reported it. Between reports the last value stands, and `—` means there is nothing to
-hold — never a zero and never a number of ours. The one exception is Crucible's `pp`, estimated
-from KV tokens over time-to-first-token until its terminal timings land (see the gotchas).
-Compaction is the exception the pipeline forces: its summarizer runs outside the request hooks, so
-the line leads with `compact <reason> before <tokens> <elapsed>` while the bar holds at the context
-being rewritten, and a finished compaction drops the request that led to it so the bar reads the
-rebuilt context.
+hold — never a zero and never a number of ours. Compaction is the exception the pipeline forces: its
+summarizer runs outside the request hooks, so the line leads with
+`compact <reason> before <tokens> <elapsed>` while the bar holds at the context being rewritten,
+and a finished compaction drops the request that led to it so the bar reads the rebuilt context.
 
 ## Configuration
 
@@ -96,9 +94,9 @@ cells quiet.
   sends them, and it has no `/slots`; its `timings` arrive on the stream's final chunk.
   `/metrics` is scraped for `q`, `fl`, `st` and `max`; `bd` has no Crucible equivalent and
   stays `—`. Between scrapes the bar's `used` follows KV tokens materialized (64-token pages:
-  a jump at prefill end, then a creep per generated token), `out`/`tg` follow that growth, and
-  `pp` is estimated from KV tokens over time-to-first-token once generation starts, replaced by
-  the server's own `pp` when the final chunk lands; `pf`/`ev` stay `—`.
+  a jump at prefill end, then a creep per generated token) and `out` follows that growth since
+  the first token; `pp`/`tg` are not approximated — they land at request end from the final
+  chunk's timings and then hold like every engine's; `pf`/`ev` stay `—`.
 - Bar granularity is `--batch-size` , so a 2048-batched instance has few real steps per cell.
 - `STEEL_UI_DEBUG=1` writes one stderr line per poll, per scrape and per finished request.
 

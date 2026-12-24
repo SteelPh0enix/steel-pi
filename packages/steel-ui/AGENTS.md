@@ -16,9 +16,8 @@ never does.
 
 The evidence rule: a cell shows only what an engine actually served (a poll answer, a stream chunk,
 a scrape) or arithmetic over served values with a stated basis. `—` means nothing has been served
-for that cell yet. The one exception is Crucible's `pp`, defined under Engines and the probe below:
-an estimate from served KV tokens over client-measured time-to-first-token, replaced by the
-server's own `pp` when its terminal timings land. Everything else is served, or blank.
+for that cell yet. No cell is estimated from client-side clocks or pool arithmetic: speeds in
+particular appear only when the server reported them, and then hold until it reports again.
 
 Llama.cpp and Gufo are live throughout: timings injection and progress chunks on the stream,
 `/slots` polls underneath. Crucible has neither injection nor slots nor progress events, so it is
@@ -122,10 +121,10 @@ latency, compaction, the bar from pi's context usage) works for every engine.
 During a Crucible request the bar's `used` is the current KV tokens — (active+shared) segment
 pages × `crucible_kv_page_tokens`: it jumps at prefill end and creeps per generated token (64-token
 page quantization, server-wide across sessions). `out` is KV growth since the first-token
-baseline, `tg` that growth over elapsed time since the first token (shown from 64 tokens and 1s),
-and `pp` is estimated once the first token lands — baseline KV tokens ÷ time-to-first-token —
-until the terminal chunk's real `pp` replaces it. During prefill itself `pp` stays `—`: KV
-allocates in bulk at prefill end, so no gradual signal exists. The lifetime `crucible_*_total`
+baseline. `tg` and `pp` are never approximated from that growth or from client clocks — a baseline
+pooled from other sessions over a short time-to-first-token once read an impossible 200k t/s — so
+they stay dark until the terminal chunk's timings land them, then hold like every engine's speeds.
+The lifetime `crucible_*_total`
 counters never move mid-request (completed jobs only) and are not used for live cells. The baseline
 is taken from the first scrape completed after the first token — a scrape from before prefill ends
 would read the prompt itself as generated output, and one reading zero KV is passed over — so if

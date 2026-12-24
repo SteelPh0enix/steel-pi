@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { activeBands, heldOf, hold, numbers, phaseOf, prefillTarget, TRUST_PP } from "./derive.ts";
+import { activeBands, heldOf, hold, numbers, phaseOf, prefillTarget } from "./derive.ts";
 import type { Facts } from "./layout.ts";
 import { createServerClient, keyOf, pickSlot, type ServerClient, serverRoot, shortHost } from "./server.ts";
 import type { Compaction, EngineKind, Nums, Req, Timings } from "./types.ts";
@@ -140,7 +140,7 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
   let settledNums: Nums | undefined;
   /** KV tokens the latest Crucible scrape saw materialized, for the running request. */
   let kvNow: number | undefined;
-  /** KV tokens at generation start (the prompt materialized): the baseline `out` and the `pp` estimate grow from. */
+  /** KV tokens at generation start (the prompt materialized): the baseline `out` grows from. */
   let kvBase: number | undefined;
   let compacting: Compaction | undefined;
   let compactTimer: ReturnType<typeof setInterval> | undefined;
@@ -448,15 +448,7 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
         req !== undefined && req.ended === undefined && kvBase !== undefined && kvNow !== undefined
           ? Math.max(0, kvNow - kvBase)
           : undefined;
-      if (liveOut !== undefined) {
-        n.out = liveOut;
-        if (req?.firstToken !== undefined) {
-          const liveElapsedS = (now() - (req.started + req.firstToken)) / 1000;
-          if (liveOut >= 64 && liveElapsedS >= 1) n.tg = liveOut / liveElapsedS;
-          const ttftS = req.firstToken / 1000;
-          if (n.pp === undefined && kvBase !== undefined && kvBase >= TRUST_PP && ttftS > 0) n.pp = kvBase / ttftS;
-        }
-      }
+      if (liveOut !== undefined) n.out = liveOut;
       const session = sessionState();
       const m = r ? (r.metrics ?? client.shownMetrics(keyOf(r))) : undefined;
       const hasMetrics = r ? client.metricsSupported(keyOf(r)) : false;
