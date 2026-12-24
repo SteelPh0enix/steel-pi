@@ -531,7 +531,7 @@ test("crucible mounts, is never injected or slots-polled, and is scraped for met
 /**
  * GIVEN a crucible server whose /metrics KV pages grow mid-request,
  *
- * WHEN the first token lands after a scrape and the KV pages then grow by eight,
+ * WHEN the first token lands, the next scrape captures the baseline, and the KV pages then grow by eight,
  *
  * THEN the bar's used follows KV tokens AND out/tg follow the growth since the first token.
  */
@@ -543,12 +543,16 @@ test("crucible live KV drives used, out and tg during generation", async () => {
   await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
   await flush();
   await world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
+  await world.clock.tick(2000);
+  assert.match(fake.lines()[0] ?? "", /\bout\s+0\b/);
+  assert.match(fake.lines()[0] ?? "", /\btg\s+—/);
+  assert.match(fake.lines()[0] ?? "", /\bpp\s+—/);
+  assert.match(fake.lines()[1] ?? "", /5,632/);
   world.setCrucibleKv(96, 0);
   await world.clock.tick(2000);
   const line = fake.lines()[0] ?? "";
   assert.match(line, /\bout\s+512\b/);
-  assert.match(line, /\btg\s+256\b/);
-  assert.match(line, /\bpp\s+—/);
+  assert.match(line, /\btg\s+128\b/);
   assert.match(line, /\bfl\s+1\/2/);
   assert.match(fake.lines()[1] ?? "", /6,144/);
   await world.fire("agent_end", {}, fake.ctx);
@@ -557,7 +561,7 @@ test("crucible live KV drives used, out and tg during generation", async () => {
 /**
  * GIVEN a crucible request whose first token lands four seconds in,
  *
- * WHEN generation starts and the terminal timings later arrive,
+ * WHEN generation starts, the next scrape captures the baseline, and the terminal timings later arrive,
  *
  * THEN pp is estimated from KV tokens over time-to-first-token AND the server's pp replaces it.
  */
@@ -569,6 +573,7 @@ test("crucible pp estimate appears after first token and yields to terminal timi
   await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
   await world.clock.tick(4000);
   await world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
+  await world.clock.tick(2000);
   assert.match(fake.lines()[0] ?? "", /\bout\s+0\b/);
   assert.match(fake.lines()[0] ?? "", /\btg\s+—/);
   assert.match(fake.lines()[0] ?? "", /\bpp\s+1\.4k\b/);

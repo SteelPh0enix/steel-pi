@@ -126,9 +126,11 @@ baseline, `tg` that growth over elapsed time since the first token (shown from 6
 and `pp` is estimated once the first token lands — baseline KV tokens ÷ time-to-first-token —
 until the terminal chunk's real `pp` replaces it. During prefill itself `pp` stays `—`: KV
 allocates in bulk at prefill end, so no gradual signal exists. The lifetime `crucible_*_total`
-counters never move mid-request (completed jobs only) and are not used for live cells. If the
-first scrape lands mid-generation the baseline is late and `out` undercounts by the tokens
-generated before it (≤2s worth); no correction is attempted.
+counters never move mid-request (completed jobs only) and are not used for live cells. The baseline
+is taken from the first scrape completed after the first token — a scrape from before prefill ends
+would read the prompt itself as generated output, and one reading zero KV is passed over — so if
+that scrape lands mid-generation `out` undercounts by the tokens generated before it (≤2s worth);
+no correction is attempted.
 
 Auth follows pi: `models.json` providers map `serverRoot(baseUrl)` (also per-model baseUrls) to the
 expanded `apiKey` (literal, `$VAR` /`${VAR}`, or `!command` through the injected runner), read once

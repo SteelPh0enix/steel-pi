@@ -198,7 +198,7 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
     r.metrics = m;
     if (m.kvTokens !== undefined) {
       kvNow = m.kvTokens;
-      if (kvBase === undefined && req?.firstToken !== undefined) kvBase = kvNow;
+      if (kvBase === undefined && req?.firstToken !== undefined && kvNow > 0) kvBase = kvNow;
     }
     paint();
   }
@@ -412,10 +412,8 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
         choices?: { delta?: { content?: string | null; reasoning_content?: string | null } }[];
       };
       const delta = event.choices?.[0]?.delta;
-      if (req.firstToken === undefined && (delta?.content || delta?.reasoning_content)) {
+      if (req.firstToken === undefined && (delta?.content || delta?.reasoning_content))
         req.firstToken = now() - req.started;
-        if (kvBase === undefined && kvNow !== undefined) kvBase = kvNow;
-      }
       if (event.timings) req.timings = event.timings;
       const p = event.prompt_progress;
       if (p?.total) {
