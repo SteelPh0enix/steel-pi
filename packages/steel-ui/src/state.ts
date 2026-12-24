@@ -214,7 +214,14 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
     // Waiting for the probe is not waiting on the server: `/props` answers in 1.5 s at worst, and the request the bar
     // describes is normally long in flight by then.
     const r = req;
-    if (!r || !client.capsOf(r.root)?.slots) return;
+    const caps = r ? client.capsOf(r.root) : undefined;
+    if (!r || !caps) return;
+    const t0 = now();
+    if (caps.metrics && t0 - (r.metricsAt ?? 0) >= METRICS_EVERY_MS) {
+      r.metricsAt = t0;
+      void refreshMetrics(r);
+    }
+    if (!caps.slots) return;
     const slots = (await client.fetchSlots(r.root, r.instance)) ?? [];
     const slot = pickSlot(slots); // nothing to read while the instance is loading or without --slots
     if (!slot) return;
@@ -242,10 +249,6 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
       r.cacheKnown = true;
     }
     r.busy ||= r.processing;
-    if (t - (r.metricsAt ?? 0) >= METRICS_EVERY_MS) {
-      r.metricsAt = t;
-      void refreshMetrics(r);
-    }
 
     // The server task ends before pi's agent loop does (tools follow), and is_processing drops between prefill
     // chunks, so only a lasting idle with work done means the request is over. A slot that has never been seen

@@ -140,6 +140,22 @@ function parseMetrics(text: string): Metrics {
   };
 }
 
+/** Crucible's `/metrics` gauges, mapped onto the same shape as llama.cpp's. There is no busy-per-decode
+ * equivalent, so `busy` stays undefined. */
+function parseCrucibleMetrics(text: string): Metrics {
+  const value = (name: string): number | undefined => {
+    const found = new RegExp(`^crucible_${name} (\\S+)$`, "m").exec(text);
+    return found ? Number(found[1]) : undefined;
+  };
+  return {
+    deferred: value("queued_requests"),
+    processing: value("active_requests"),
+    accepted: value("draft_accepted_total"),
+    drafted: value("draft_proposed_total"),
+    nmax: value("context_tokens"),
+  };
+}
+
 const defaultRunCommand = (command: string): string =>
   execSync(command, { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
 
@@ -276,6 +292,16 @@ export function createServerClient(deps: ServerClientDeps = {}): ServerClient {
    */
   async function fetchMetrics(root: string, instance: string): Promise<Metrics | "off" | undefined> {
     try {
+      if (engines.get(root) === "crucible") {
+        // Crucible reports the one loaded instance at plain /metrics: no per-model proxying to autoload
+        // against, and no 501-means-absent convention — a failed scrape is just retried next time.
+        const url = `${root}/metrics`;
+        const response = await fetchImpl(url, {
+          headers: await authFor(url),
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        return response.ok ? parseCrucibleMetrics(await response.text()) : undefined;
+      }
       const url = `${root}/metrics?${new URLSearchParams({ model: instance, autoload: "false" })}`;
       const response = await fetchImpl(url, {
         headers: await authFor(url),

@@ -91,13 +91,15 @@ engine settles.
   a string `id` settles **Crucible**; anything else settles unsupported. A model list that itself
   fails to answer is a no-answer, hence a retry.
 
-What a settled engine is then asked for is one table, `ENGINE_CAPS` in `src/types.ts` : llama.cpp
-and Gufo get `/slots` , `/metrics` and timings injection; Crucible gets none of them — its live
-endpoints beyond `/v1/models` are not known to exist, so it is never asked. Its footer still shows
-everything pi and the stream carry (session totals, latency, compaction, the bar from pi's context
-usage, a `usage` prompt size if sent). Flip a Crucible flag only on evidence from a real server (a
-llama-shaped `/slots` or `/metrics` answer, or a stream that returns `timings` /`prompt_progress`
-after injection), and add the fixture test with it.
+What a settled engine is then asked for is one table, `ENGINE_CAPS` in `src/types.ts`: llama.cpp
+and Gufo get `/slots`, `/metrics` and timings injection. Crucible gets `/metrics` only, scraped
+plain (no `model`/`autoload` params): it reports the one loaded instance's `crucible_*` gauges —
+queued and active requests, sessions, per-slot context and lifetime draft totals — mapped onto
+the same `Metrics` shape (no busy-per-decode series exists, so `bd` stays `—`). It rejects
+`timings_per_token` and `return_progress` with 400, hence no injection, and `/slots` is 404,
+hence no slot polling; its stream carries llama-shaped `timings` on the final chunk only, so
+`pp`/`tg` land at request end, like Gufo's. Everything pi itself records (session totals,
+latency, compaction, the bar from pi's context usage) works for every engine.
 
 Auth follows pi: `models.json` providers map `serverRoot(baseUrl)` (also per-model baseUrls) to the
 expanded `apiKey` (literal, `$VAR` /`${VAR}`, or `!command` through the injected runner), read once

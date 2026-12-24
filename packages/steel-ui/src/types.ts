@@ -196,9 +196,10 @@ export interface EngineCaps {
   injectTimings: boolean;
 }
 
-/** What each settled engine is asked for. Crucible is never asked for endpoints it is not known to serve. */
+/** What each settled engine is asked for, from what it is observed to serve. Crucible rejects the llama.cpp
+ * injection fields with 400 and has no `/slots`, but serves plain `/metrics` gauges. */
 export const ENGINE_CAPS: Record<EngineKind, EngineCaps> = {
   "llama.cpp": { slots: true, metrics: true, injectTimings: true },
   gufo: { slots: true, metrics: true, injectTimings: true },
-  crucible: { slots: false, metrics: false, injectTimings: false },
+  crucible: { slots: false, metrics: true, injectTimings: false },
 };

@@ -172,7 +172,7 @@ test("probe falls back to /v1/models for gufo and crucible", async () => {
   assert.equal(crucibleClient.engineOf("http://127.0.0.1:4003"), "crucible");
   assert.deepEqual(crucibleClient.capsOf("http://127.0.0.1:4003"), {
     slots: false,
-    metrics: false,
+    metrics: true,
     injectTimings: false,
   });
   assert.equal(crucibleClient.isSupported("http://127.0.0.1:4003"), true);
@@ -673,4 +673,36 @@ test("non-Error failures are stringified and retried", async () => {
   await flush();
   assert.equal(downClient.engineOf("http://127.0.0.1:4005"), undefined);
   assert.equal(timers.queue.length, 1);
+});
+
+/**
+ * GIVEN a settled crucible root whose /metrics carries crucible_* gauges,
+ *
+ * WHEN scrapeMetrics runs,
+ *
+ * THEN the plain /metrics URL (no model or autoload params) parses into the shared Metrics shape.
+ */
+test("scrapeMetrics parses crucible gauges from plain /metrics", async () => {
+  const text = [
+    "# HELP crucible_queued_requests Requests that wait in the input queue or the scheduler.",
+    "crucible_queued_requests 3",
+    "crucible_active_requests 1",
+    "crucible_sessions 2",
+    "crucible_context_tokens 1048576",
+    "crucible_draft_proposed_total 71007",
+    "crucible_draft_accepted_total 57426",
+    "crucible_requests_total 127",
+  ].join("\n");
+  const { fetchImpl, calls } = recordingFetch((url) => {
+    if (url.endsWith("/props")) return json({ error: "nope" }, 400);
+    if (url.endsWith("/v1/models")) return json({ data: [{ id: "model-a", owned_by: "crucible" }] });
+    return new Response(text, { status: 200 });
+  });
+  const { client } = clientWith(fetchImpl);
+  client.probeRoot("http://127.0.0.1:4003", () => {});
+  await flush();
+  assert.equal(client.engineOf("http://127.0.0.1:4003"), "crucible");
+  const metrics = await client.scrapeMetrics("http://127.0.0.1:4003", "model-a");
+  assert.deepEqual(metrics, { deferred: 3, processing: 1, accepted: 57426, drafted: 71007, nmax: 1048576 });
+  assert.equal(calls.at(-1)?.url, "http://127.0.0.1:4003/metrics");
 });

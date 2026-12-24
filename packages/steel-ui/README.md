@@ -58,7 +58,7 @@ Three engines are recognised, by what the server answers — not by what the pro
 | --------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | llama.cpp | `/props` carrying its fields (`role`, `model_alias` or `chat_template_caps`) | `/slots` polls, `/metrics` scrapes, and outgoing requests carry `timings_per_token` + `return_progress`                                                                                                  |
 | Gufo      | `/v1/models` naming `owned_by: "gufo"` (its `/props` is a stub)              | the same as llama.cpp; it sends `timings` only on the terminal chunk, so `pp`/`tg` land when the request ends                                                                                            |
-| Crucible  | `/v1/models` naming `owned_by: "crucible"`                                   | nothing beyond pi's own figures and whatever the stream reports (a `usage` prompt size, timings if sent): the session, latency and compaction cells and the bar still work; `pp`/`pf`/`ev`/`re` stay `—` |
+| Crucible  | `/v1/models` naming `owned_by: "crucible"`                                   | `/metrics` scrapes (queued/active, lifetime speculation, context); no injection, no `/slots`; `pp`/`tg` land on the stream's final chunk, `pf`/`ev` stay `—`                                             |
 
 Anything else hands pi's footer back and is never polled or scraped: a request to some third-party
 API never goes out looking for slots and metrics. A server that does not answer at all is not an
@@ -84,9 +84,10 @@ cells quiet.
 - Gufo is treated as llama.cpp compatible, recognised through `/v1/models` . It serves `/slots` and
   `/metrics` and answers `return_progress` with live `prompt_progress` , but sends `timings` only on
   the terminal chunk.
-- Crucible is recognised through `/v1/models` and is never asked for `/slots` or `/metrics` — those
-  endpoints are not known to be served, so its prefill cells stay `—` while session, latency and the
-  bar still update.
+- Crucible rejects `return_progress` and `timings_per_token` with 400, so steel-ui never
+  sends them, and it has no `/slots`; its `timings` arrive on the stream's final chunk, so
+  `pp`/`tg` land at request end while `pf`/`ev` stay `—`. `/metrics` is scraped for `q`, `fl`,
+  `st` and `max`; `bd` has no Crucible equivalent and stays `—`.
 - Bar granularity is `--batch-size` , so a 2048-batched instance has few real steps per cell.
 - `STEEL_UI_DEBUG=1` writes one stderr line per poll, per scrape and per finished request.
 

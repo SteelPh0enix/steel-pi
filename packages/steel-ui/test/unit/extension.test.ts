@@ -23,6 +23,16 @@ const METRICS_TEXT = [
   "llamacpp:n_tokens_max 12000",
 ].join("\n");
 
+const CRUCIBLE_METRICS_TEXT = [
+  "# HELP crucible_active_requests Requests that occupy engine slots.",
+  "crucible_active_requests 1",
+  "crucible_queued_requests 0",
+  "crucible_sessions 2",
+  "crucible_context_tokens 1048576",
+  "crucible_draft_proposed_total 71",
+  "crucible_draft_accepted_total 57",
+].join("\n");
+
 // The repo's lib predates Promise.withResolvers, so deferreds are spelled out.
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -190,7 +200,7 @@ function makeWorld(): World {
     }
     if (path === "/metrics") {
       if (metricsOff.has(origin)) return new Response("this server does not support metrics", { status: 501 });
-      return new Response(METRICS_TEXT, { status: 200 });
+      return new Response(origin === CRUCIBLE ? CRUCIBLE_METRICS_TEXT : METRICS_TEXT, { status: 200 });
     }
     return json({}, 404);
   };
@@ -470,13 +480,13 @@ test("gufo is injected, polled and scraped like llama.cpp", async () => {
 });
 
 /**
- * GIVEN a crucible server (named in /v1/models by owned_by),
+ * GIVEN a crucible server (named in /v1/models by owned_by, serving crucible_* metrics),
  *
  * WHEN a request goes out with a usage stream event and polls tick,
  *
- * THEN nothing is injected or polled from it, AND the request still counts with its engine named in /steel-ui.
+ * THEN nothing is injected and no /slots is asked, AND /metrics is scraped live into the q, fl, st and max cells.
  */
-test("crucible mounts the footer but is never injected or polled", async () => {
+test("crucible mounts, is never injected or slots-polled, and is scraped for metrics", async () => {
   const world = makeWorld();
   const fake = world.makeCtx({ origin: CRUCIBLE });
   await world.fire("session_start", {}, fake.ctx);
@@ -492,9 +502,15 @@ test("crucible mounts the footer but is never injected or polled", async () => {
   assert.match(fake.lines()[0] ?? "", /\bfp\s+5\.0k/);
   await world.clock.tick(3000);
   assert.equal(
-    world.calls.some((url) => url.startsWith(`${CRUCIBLE}/slots`) || url.startsWith(`${CRUCIBLE}/metrics`)),
+    world.calls.some((url) => url.startsWith(`${CRUCIBLE}/slots`)),
     false,
   );
+  assert.ok(world.calls.filter((url) => url === `${CRUCIBLE}/metrics`).length >= 2);
+  const line = fake.lines()[0] ?? "";
+  assert.match(line, /\bq\s+0\b/);
+  assert.match(line, /\bfl\s+1\/1/);
+  assert.match(line, /\bst\s+80%/);
+  assert.match(line, /\bmax\s+1\.0M/);
   await world.fire("agent_end", {}, fake.ctx);
   assert.match(fake.lines()[0] ?? "", /#1(?=\s|$|│)/);
   await world.commands.get("steel-ui")?.handler("", fake.ctx);
@@ -1603,4 +1619,44 @@ test("the default debug logger writes to stderr when enabled", async () => {
     written.some((line) => line.includes("steel-ui: ") && line.includes("engine=llama.cpp")),
     written.join(""),
   );
+});
+
+/**
+ * GIVEN a crucible request whose stream carries timings only on the final chunk,
+ *
+ * WHEN that chunk lands and the request ends,
+ *
+ * THEN pp, tg and the per-request speculation rate show from the terminal timings.
+ */
+test("crucible's terminal stream timings land pp and tg at request end", async () => {
+  const world = makeWorld();
+  const fake = world.makeCtx({ origin: CRUCIBLE });
+  await world.fire("session_start", {}, fake.ctx);
+  await flush();
+  await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
+  await world.fire(
+    "provider_stream_event",
+    {
+      data: {
+        choices: [{ delta: { content: "hi" } }],
+        timings: {
+          cache_n: 13,
+          prompt_n: 600,
+          prompt_per_second: 312.5,
+          predicted_n: 48,
+          predicted_per_second: 140.7,
+          draft_n: 16,
+          draft_n_accepted: 9,
+          draft_rounds: 8,
+        },
+        usage: { prompt_tokens: 613 },
+      },
+    },
+    fake.ctx,
+  );
+  await world.fire("agent_end", {}, fake.ctx);
+  const line = fake.lines().join("\n");
+  assert.match(line, /\bpp\s+313\b/);
+  assert.match(line, /\btg\s+141\b/);
+  assert.match(line, /\bsc\s+56%/);
 });
