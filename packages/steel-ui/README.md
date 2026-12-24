@@ -1,5 +1,11 @@
 # steel-ui
 
+steel-ui exists to expose as much as reasonably possible about what the engine is doing with pi's
+request — while prompt processing and token generation are still running, not just once they
+finish — inside a two-line footer. Every number the engine serves (by polling, by stream, or by
+scrape) is shown live when it exists; where the engine serves nothing, the cell shows `—`, never
+an estimate dressed as a measurement.
+
 The diagnostics of the server behind pi's model, in pi's footer: what the request pi is making right
 now is doing on the machine serving it. Two lines:
 
@@ -33,10 +39,12 @@ from the right in the order below; the identity on the bottom line gives way bef
 
 There are no approximate values: a speed, a prompt size or a prefill percentage is shown only when
 the server has reported it. Between reports the last value stands, and `—` means there is nothing to
-hold — never a zero and never a number of ours. Compaction is the exception the pipeline forces: its
-summarizer runs outside the request hooks, so the line leads with
-`compact <reason> before <tokens> <elapsed>` while the bar holds at the context being rewritten, and
-a finished compaction drops the request that led to it so the bar reads the rebuilt context.
+hold — never a zero and never a number of ours. The one exception is Crucible's `pp`, estimated
+from KV tokens over time-to-first-token until its terminal timings land (see the gotchas).
+Compaction is the exception the pipeline forces: its summarizer runs outside the request hooks, so
+the line leads with `compact <reason> before <tokens> <elapsed>` while the bar holds at the context
+being rewritten, and a finished compaction drops the request that led to it so the bar reads the
+rebuilt context.
 
 ## Configuration
 
@@ -54,11 +62,11 @@ is by probing the model's baseUrl, never by provider name.
 
 Three engines are recognised, by what the server answers — not by what the provider is called:
 
-| engine    | recognised by                                                                | asked for                                                                                                                                                    |
-| --------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| llama.cpp | `/props` carrying its fields (`role`, `model_alias` or `chat_template_caps`) | `/slots` polls, `/metrics` scrapes, and outgoing requests carry `timings_per_token` + `return_progress`                                                      |
-| Gufo      | `/v1/models` naming `owned_by: "gufo"` (its `/props` is a stub)              | the same as llama.cpp; it sends `timings` only on the terminal chunk, so `pp`/`tg` land when the request ends                                                |
-| Crucible  | `/v1/models` naming `owned_by: "crucible"`                                   | `/metrics` scrapes (queued/active, lifetime speculation, context); no injection, no `/slots`; `pp`/`tg` land on the stream's final chunk, `pf`/`ev` stay `—` |
+| engine    | recognised by                                                                | asked for                                                                                                                                                                                                                                            |
+| --------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| llama.cpp | `/props` carrying its fields (`role`, `model_alias` or `chat_template_caps`) | `/slots` polls, `/metrics` scrapes, and outgoing requests carry `timings_per_token` + `return_progress`                                                                                                                                              |
+| Gufo      | `/v1/models` naming `owned_by: "gufo"` (its `/props` is a stub)              | the same as llama.cpp; it sends `timings` only on the terminal chunk, so `pp`/`tg` land when the request ends                                                                                                                                        |
+| Crucible  | `/v1/models` naming `owned_by: "crucible"`                                   | `/metrics` scrapes (queued/active, lifetime speculation, context, KV tokens materialized); no injection, no `/slots`; context and `out` update live from KV pages during the request, `pp`/`tg` land on the stream's final chunk, `pf`/`ev` stay `—` |
 
 Anything else hands pi's footer back and is never polled or scraped: a request to some third-party
 API never goes out looking for slots and metrics. A server that does not answer at all is not an
@@ -85,9 +93,12 @@ cells quiet.
   `/metrics` and answers `return_progress` with live `prompt_progress` , but sends `timings` only on
   the terminal chunk.
 - Crucible rejects `return_progress` and `timings_per_token` with 400, so steel-ui never
-  sends them, and it has no `/slots`; its `timings` arrive on the stream's final chunk, so
-  `pp`/`tg` land at request end while `pf`/`ev` stay `—`. `/metrics` is scraped for `q`, `fl`,
-  `st` and `max`; `bd` has no Crucible equivalent and stays `—`.
+  sends them, and it has no `/slots`; its `timings` arrive on the stream's final chunk.
+  `/metrics` is scraped for `q`, `fl`, `st` and `max`; `bd` has no Crucible equivalent and
+  stays `—`. Between scrapes the bar's `used` follows KV tokens materialized (64-token pages:
+  a jump at prefill end, then a creep per generated token), `out`/`tg` follow that growth, and
+  `pp` is estimated from KV tokens over time-to-first-token once generation starts, replaced by
+  the server's own `pp` when the final chunk lands; `pf`/`ev` stay `—`.
 - Bar granularity is `--batch-size` , so a 2048-batched instance has few real steps per cell.
 - `STEEL_UI_DEBUG=1` writes one stderr line per poll, per scrape and per finished request.
 

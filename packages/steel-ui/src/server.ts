@@ -147,12 +147,19 @@ function parseCrucibleMetrics(text: string): Metrics {
     const found = new RegExp(`^crucible_${name} (\\S+)$`, "m").exec(text);
     return found ? Number(found[1]) : undefined;
   };
+  // Only active and shared segments hold materialized tokens; cold, free and spilling pages do not.
+  let kvPages = 0;
+  for (const found of text.matchAll(/^crucible_kv_segment_pages\{[^}]*state="(?:active|shared)"[^}]*\} (\S+)$/gm))
+    kvPages += Number(found[1]);
+  const pageTokens = value("kv_page_tokens");
   return {
     deferred: value("queued_requests"),
     processing: value("active_requests"),
     accepted: value("draft_accepted_total"),
     drafted: value("draft_proposed_total"),
     nmax: value("context_tokens"),
+    sessions: value("sessions"),
+    kvTokens: pageTokens === undefined ? undefined : kvPages * pageTokens,
   };
 }
 

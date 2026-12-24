@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
-import { activeBands, heldOf, hold, numbers, phaseOf, prefillTarget } from "./derive.ts";
+import { activeBands, heldOf, hold, numbers, phaseOf, prefillTarget, TRUST_PP } from "./derive.ts";
 import type { Facts } from "./layout.ts";
 import { createServerClient, keyOf, pickSlot, type ServerClient, serverRoot, shortHost } from "./server.ts";
 import type { Compaction, EngineKind, Nums, Req, Timings } from "./types.ts";
@@ -138,6 +138,10 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
   let pollTimer: ReturnType<typeof setInterval> | undefined;
   /** The numbers of the request that ended last, frozen: a new request holds them until it measures its own. */
   let settledNums: Nums | undefined;
+  /** KV tokens the latest Crucible scrape saw materialized, for the running request. */
+  let kvNow: number | undefined;
+  /** KV tokens at generation start (the prompt materialized): the baseline `out` and the `pp` estimate grow from. */
+  let kvBase: number | undefined;
   let compacting: Compaction | undefined;
   let compactTimer: ReturnType<typeof setInterval> | undefined;
   let polling = false;
@@ -192,6 +196,10 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
     const m = await client.scrapeMetrics(r.root, r.instance);
     if (!m) return;
     r.metrics = m;
+    if (m.kvTokens !== undefined) {
+      kvNow = m.kvTokens;
+      if (kvBase === undefined && req?.firstToken !== undefined) kvBase = kvNow;
+    }
     paint();
   }
 
@@ -333,6 +341,8 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
       req = undefined;
       last = undefined;
       settledNums = undefined;
+      kvNow = undefined;
+      kvBase = undefined;
       compacting = undefined;
       if (compactTimer) clearIntervalImpl(compactTimer);
       compactTimer = undefined;
@@ -380,6 +390,8 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
         base: ctx.getContextUsage()?.tokens ?? null,
         counted: false,
       };
+      kvNow = undefined;
+      kvBase = undefined;
       stopPolling();
       void refreshMetrics(req); // learns whether this server has --metrics at all
       pollTimer = setIntervalImpl(() => void poll(), POLL_MS);
@@ -400,8 +412,10 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
         choices?: { delta?: { content?: string | null; reasoning_content?: string | null } }[];
       };
       const delta = event.choices?.[0]?.delta;
-      if (req.firstToken === undefined && (delta?.content || delta?.reasoning_content))
+      if (req.firstToken === undefined && (delta?.content || delta?.reasoning_content)) {
         req.firstToken = now() - req.started;
+        if (kvBase === undefined && kvNow !== undefined) kvBase = kvNow;
+      }
       if (event.timings) req.timings = event.timings;
       const p = event.prompt_progress;
       if (p?.total) {
@@ -432,6 +446,19 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
       const phase = phaseOf({ compacting: compacting !== undefined, req, last });
       const n: Nums = r ? numbers(r) : { nCtx: modelNCtxStored };
       if (req?.ended === undefined) hold(n, settledNums);
+      const liveOut =
+        req !== undefined && req.ended === undefined && kvBase !== undefined && kvNow !== undefined
+          ? Math.max(0, kvNow - kvBase)
+          : undefined;
+      if (liveOut !== undefined) {
+        n.out = liveOut;
+        if (req?.firstToken !== undefined) {
+          const liveElapsedS = (now() - (req.started + req.firstToken)) / 1000;
+          if (liveOut >= 64 && liveElapsedS >= 1) n.tg = liveOut / liveElapsedS;
+          const ttftS = req.firstToken / 1000;
+          if (n.pp === undefined && kvBase !== undefined && kvBase >= TRUST_PP && ttftS > 0) n.pp = kvBase / ttftS;
+        }
+      }
       const session = sessionState();
       const m = r ? (r.metrics ?? client.shownMetrics(keyOf(r))) : undefined;
       const hasMetrics = r ? client.metricsSupported(keyOf(r)) : false;
@@ -442,14 +469,17 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
       // a second time on top of the moving bands; there the held band stays empty instead.
       const committed = req !== undefined && req.ended !== undefined ? (n.evalToks ?? 0) + (n.out ?? 0) : 0;
       const held = req ? (heldOf(req) ?? (session.hasUsage ? (req.base ?? undefined) : 0)) : undefined;
+      const liveUsed = req !== undefined && req.ended === undefined && kvNow !== undefined ? kvNow : undefined;
       // While compaction runs the bar holds at the context it is rewriting, not at a request's committed tokens.
       const base = compacting
         ? compacting.tokensBefore
-        : req
-          ? held === undefined
-            ? null
-            : held + committed
-          : (session.context?.tokens ?? last?.base ?? null);
+        : liveUsed !== undefined
+          ? liveUsed
+          : req
+            ? held === undefined
+              ? null
+              : held + committed
+            : (session.context?.tokens ?? last?.base ?? null);
       const facts: Facts = {
         live: phase,
         compacting: compacting
@@ -472,7 +502,7 @@ export function createFooterState(deps: SteelUiDeps = {}): FooterState {
         ttft: n.ttft,
         host: shortHost(root),
         slotId: r?.slotId,
-        slots: Math.max(r?.slots ?? 1, 1),
+        slots: Math.max(r?.slots || m?.sessions || 1, 1),
         nTokensMax: m?.nmax,
       };
       if (hasMetrics) {

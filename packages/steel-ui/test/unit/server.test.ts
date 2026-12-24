@@ -683,11 +683,16 @@ test("non-Error failures are stringified and retried", async () => {
  * THEN the plain /metrics URL (no model or autoload params) parses into the shared Metrics shape.
  */
 test("scrapeMetrics parses crucible gauges from plain /metrics", async () => {
-  const text = [
+  let body = [
     "# HELP crucible_queued_requests Requests that wait in the input queue or the scheduler.",
     "crucible_queued_requests 3",
     "crucible_active_requests 1",
     "crucible_sessions 2",
+    "crucible_kv_page_tokens 64",
+    'crucible_kv_segment_pages{segment="default",state="active"} 80',
+    'crucible_kv_segment_pages{segment="default",state="shared"} 8',
+    'crucible_kv_segment_pages{segment="default",state="cold"} 1024',
+    'crucible_kv_segment_pages{segment="default",state="free"} 5',
     "crucible_context_tokens 1048576",
     "crucible_draft_proposed_total 71007",
     "crucible_draft_accepted_total 57426",
@@ -696,13 +701,25 @@ test("scrapeMetrics parses crucible gauges from plain /metrics", async () => {
   const { fetchImpl, calls } = recordingFetch((url) => {
     if (url.endsWith("/props")) return json({ error: "nope" }, 400);
     if (url.endsWith("/v1/models")) return json({ data: [{ id: "model-a", owned_by: "crucible" }] });
-    return new Response(text, { status: 200 });
+    return new Response(body, { status: 200 });
   });
   const { client } = clientWith(fetchImpl);
   client.probeRoot("http://127.0.0.1:4003", () => {});
   await flush();
   assert.equal(client.engineOf("http://127.0.0.1:4003"), "crucible");
   const metrics = await client.scrapeMetrics("http://127.0.0.1:4003", "model-a");
-  assert.deepEqual(metrics, { deferred: 3, processing: 1, accepted: 57426, drafted: 71007, nmax: 1048576 });
+  assert.deepEqual(metrics, {
+    deferred: 3,
+    processing: 1,
+    accepted: 57426,
+    drafted: 71007,
+    nmax: 1048576,
+    sessions: 2,
+    kvTokens: 5632,
+  });
   assert.equal(calls.at(-1)?.url, "http://127.0.0.1:4003/metrics");
+  body = "crucible_queued_requests 3";
+  const bare = await client.scrapeMetrics("http://127.0.0.1:4003", "model-a");
+  assert.equal(bare?.kvTokens, undefined);
+  assert.equal(bare?.sessions, undefined);
 });

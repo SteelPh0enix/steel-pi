@@ -101,6 +101,10 @@ export type Metrics = {
   drafted?: number;
   /** The largest context the instance has held. */
   nmax?: number;
+  /** Tokens currently materialized in the server's KV pool (Crucible segment pages × page tokens). */
+  kvTokens?: number;
+  /** Configured decode sessions/slots on the instance (Crucible `crucible_sessions`). */
+  sessions?: number;
 };
 
 /** One request pi is making through the footer: what the server reported, and what the viewer derives from it. */

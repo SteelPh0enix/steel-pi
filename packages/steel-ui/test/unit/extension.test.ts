@@ -23,16 +23,6 @@ const METRICS_TEXT = [
   "llamacpp:n_tokens_max 12000",
 ].join("\n");
 
-const CRUCIBLE_METRICS_TEXT = [
-  "# HELP crucible_active_requests Requests that occupy engine slots.",
-  "crucible_active_requests 1",
-  "crucible_queued_requests 0",
-  "crucible_sessions 2",
-  "crucible_context_tokens 1048576",
-  "crucible_draft_proposed_total 71",
-  "crucible_draft_accepted_total 57",
-].join("\n");
-
 // The repo's lib predates Promise.withResolvers, so deferreds are spelled out.
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -147,6 +137,7 @@ interface World {
   setMetricsOff(origin: string): void;
   setSlotsEmpty(origin: string): void;
   setSlotsFail(origin: string): void;
+  setCrucibleKv(active: number, shared: number): void;
   makeCtx(opts?: {
     origin?: string;
     mode?: string;
@@ -164,6 +155,21 @@ function makeWorld(): World {
   const metricsOff = new Set<string>();
   const slotsEmpty = new Set<string>();
   const slotsFail = new Set<string>();
+  let crucibleKvActive = 88;
+  let crucibleKvShared = 0;
+  const crucibleMetricsText = (): string =>
+    [
+      "# HELP crucible_active_requests Requests that occupy engine slots.",
+      "crucible_active_requests 1",
+      "crucible_queued_requests 0",
+      "crucible_sessions 2",
+      "crucible_context_tokens 1048576",
+      "crucible_kv_page_tokens 64",
+      `crucible_kv_segment_pages{segment="default",state="active"} ${crucibleKvActive}`,
+      `crucible_kv_segment_pages{segment="default",state="shared"} ${crucibleKvShared}`,
+      "crucible_draft_proposed_total 71",
+      "crucible_draft_accepted_total 57",
+    ].join("\n");
 
   const route = (rawUrl: string): Response => {
     const url = new URL(rawUrl);
@@ -200,7 +206,7 @@ function makeWorld(): World {
     }
     if (path === "/metrics") {
       if (metricsOff.has(origin)) return new Response("this server does not support metrics", { status: 501 });
-      return new Response(origin === CRUCIBLE ? CRUCIBLE_METRICS_TEXT : METRICS_TEXT, { status: 200 });
+      return new Response(origin === CRUCIBLE ? crucibleMetricsText() : METRICS_TEXT, { status: 200 });
     }
     return json({}, 404);
   };
@@ -335,6 +341,10 @@ function makeWorld(): World {
     setMetricsOff: (origin) => metricsOff.add(origin),
     setSlotsEmpty: (origin) => slotsEmpty.add(origin),
     setSlotsFail: (origin) => slotsFail.add(origin),
+    setCrucibleKv: (active, shared) => {
+      crucibleKvActive = active;
+      crucibleKvShared = shared;
+    },
     makeCtx,
     fire: async (event, ev, ctx) => handlers.get(event)?.(ev as never, ctx),
   };
@@ -508,7 +518,7 @@ test("crucible mounts, is never injected or slots-polled, and is scraped for met
   assert.ok(world.calls.filter((url) => url === `${CRUCIBLE}/metrics`).length >= 2);
   const line = fake.lines()[0] ?? "";
   assert.match(line, /\bq\s+0\b/);
-  assert.match(line, /\bfl\s+1\/1/);
+  assert.match(line, /\bfl\s+1\/2/);
   assert.match(line, /\bst\s+80%/);
   assert.match(line, /\bmax\s+1\.0M/);
   await world.fire("agent_end", {}, fake.ctx);
@@ -516,6 +526,107 @@ test("crucible mounts, is never injected or slots-polled, and is scraped for met
   await world.commands.get("steel-ui")?.handler("", fake.ctx);
   assert.ok(fake.notes.at(-1)?.includes("engine crucible"));
   assert.ok(fake.notes.at(-1)?.includes("1 requests"));
+});
+
+/**
+ * GIVEN a crucible server whose /metrics KV pages grow mid-request,
+ *
+ * WHEN the first token lands after a scrape and the KV pages then grow by eight,
+ *
+ * THEN the bar's used follows KV tokens AND out/tg follow the growth since the first token.
+ */
+test("crucible live KV drives used, out and tg during generation", async () => {
+  const world = makeWorld();
+  const fake = world.makeCtx({ origin: CRUCIBLE });
+  await world.fire("session_start", {}, fake.ctx);
+  await flush();
+  await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
+  await flush();
+  await world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
+  world.setCrucibleKv(96, 0);
+  await world.clock.tick(2000);
+  const line = fake.lines()[0] ?? "";
+  assert.match(line, /\bout\s+512\b/);
+  assert.match(line, /\btg\s+256\b/);
+  assert.match(line, /\bpp\s+—/);
+  assert.match(line, /\bfl\s+1\/2/);
+  assert.match(fake.lines()[1] ?? "", /6,144/);
+  await world.fire("agent_end", {}, fake.ctx);
+});
+
+/**
+ * GIVEN a crucible request whose first token lands four seconds in,
+ *
+ * WHEN generation starts and the terminal timings later arrive,
+ *
+ * THEN pp is estimated from KV tokens over time-to-first-token AND the server's pp replaces it.
+ */
+test("crucible pp estimate appears after first token and yields to terminal timings", async () => {
+  const world = makeWorld();
+  const fake = world.makeCtx({ origin: CRUCIBLE });
+  await world.fire("session_start", {}, fake.ctx);
+  await flush();
+  await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
+  await world.clock.tick(4000);
+  await world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
+  assert.match(fake.lines()[0] ?? "", /\bout\s+0\b/);
+  assert.match(fake.lines()[0] ?? "", /\btg\s+—/);
+  assert.match(fake.lines()[0] ?? "", /\bpp\s+1\.4k\b/);
+  await world.fire(
+    "provider_stream_event",
+    { data: { timings: { prompt_per_second: 900, prompt_n: 6000, predicted_n: 100, predicted_per_second: 50 } } },
+    fake.ctx,
+  );
+  assert.match(fake.lines()[0] ?? "", /\bpp\s+900\b/);
+  await world.fire("agent_end", {}, fake.ctx);
+  assert.match(fake.lines()[0] ?? "", /\btg\s+50\b/);
+});
+
+/**
+ * GIVEN a crucible request whose first token lands before the first scrape completes,
+ *
+ * WHEN the scrape then lands and KV pages grow,
+ *
+ * THEN the baseline is captured on that scrape AND out follows the growth from it.
+ */
+test("crucible live KV baseline is captured on the first scrape after the first token", async () => {
+  const world = makeWorld();
+  const fake = world.makeCtx({ origin: CRUCIBLE });
+  await world.fire("session_start", {}, fake.ctx);
+  await flush();
+  const started = world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
+  const streamed = world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
+  await started;
+  await streamed;
+  await world.clock.tick(2000);
+  world.setCrucibleKv(96, 0);
+  await world.clock.tick(2000);
+  assert.match(fake.lines()[0] ?? "", /\bout\s+512\b/);
+  assert.match(fake.lines()[1] ?? "", /6,144/);
+  await world.fire("agent_end", {}, fake.ctx);
+});
+
+/**
+ * GIVEN a crucible request with only 128 KV tokens materialized at generation start,
+ *
+ * WHEN the first token lands a second in,
+ *
+ * THEN no pp estimate is shown AND out stays at zero.
+ */
+test("crucible pp estimate stays off below 200 baseline tokens", async () => {
+  const world = makeWorld();
+  world.setCrucibleKv(2, 0);
+  const fake = world.makeCtx({ origin: CRUCIBLE });
+  await world.fire("session_start", {}, fake.ctx);
+  await flush();
+  await world.fire("before_provider_request", { payload: { model: "model-a", messages: [] } }, fake.ctx);
+  await flush();
+  await world.clock.tick(1000);
+  await world.fire("provider_stream_event", { data: { choices: [{ delta: { content: "hi" } }] } }, fake.ctx);
+  await world.clock.tick(1000);
+  assert.match(fake.lines()[0] ?? "", /\bpp\s+—/);
+  assert.match(fake.lines()[0] ?? "", /\bout\s+0\b/);
+  await world.fire("agent_end", {}, fake.ctx);
 });
 
 /**
