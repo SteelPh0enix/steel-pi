@@ -87,7 +87,7 @@ entries become configured stubs in server order.
 `applyEngineModel` starts from the configured model so user fields survive, then
 applies in order:
 
-1. `contextWindow`: live -> configured -> served `requestedContext` -> `128000`
+1. `contextWindow`: live -> configured -> served `requestedContext` -> `65536`
 2. `input`: live -> configured -> `["text"]`
 3. `reasoning`: policy value, otherwise configured `reasoning === true`
 4. `maxTokens`: configured value clamped to `contextWindow`, otherwise

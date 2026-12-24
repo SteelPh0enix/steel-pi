@@ -167,8 +167,8 @@ test("applyEngineModel applies live metadata while preserving configured fields"
 test("applyEngineModel resolves fallbacks and policy compat branches", () => {
   const minimal = applyEngineModel({ id: "m" }, undefined, servedModel("m"));
   assert.equal(minimal.name, "m");
-  assert.equal(minimal.contextWindow, 128000);
-  assert.equal(minimal.maxTokens, 128000);
+  assert.equal(minimal.contextWindow, 65536);
+  assert.equal(minimal.maxTokens, 65536);
   assert.deepEqual(minimal.input, ["text"]);
   assert.equal(minimal.reasoning, false);
   assert.equal("thinkingLevelMap" in minimal, false);
@@ -181,7 +181,7 @@ test("applyEngineModel resolves fallbacks and policy compat branches", () => {
     supportsUsageInStreaming: true,
     maxTokensField: "max_tokens",
   });
-  assert.equal(describeModel(minimal), "m: ctx=128000 max=128000 in=text reasoning=false");
+  assert.equal(describeModel(minimal), "m: ctx=65536 max=65536 in=text reasoning=false");
   const requested = applyEngineModel({ id: "m" }, undefined, servedModel("m", { requestedContext: 4096 }));
   assert.equal(requested.contextWindow, 4096);
   assert.equal(requested.maxTokens, 4096);

@@ -73,7 +73,7 @@ export function applyEngineModel(
   served: EngineModel,
 ): AppliedModelConfig {
   const policy = served.policy;
-  const contextWindow = served.contextWindow ?? configured.contextWindow ?? served.requestedContext ?? 128000;
+  const contextWindow = served.contextWindow ?? configured.contextWindow ?? served.requestedContext ?? 65536;
   const input = served.input ?? configured.input ?? ["text"];
   const reasoning = (policy ? policy.reasoning : configured.reasoning) === true;
   const thinkingLevelMap = policy?.thinkingLevelMap ?? configured.thinkingLevelMap;
