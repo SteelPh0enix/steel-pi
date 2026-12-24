@@ -130,7 +130,7 @@ function effortPolicy(template: TemplateThinking): ThinkingPolicy | undefined {
       return {
         reasoning: true,
         supportsReasoningEffort: true,
-        label: "reasoning_effort (unvalidated)",
+        label: "reasoning_effort (not validated)",
       };
     }
     return {

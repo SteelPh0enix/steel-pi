@@ -207,7 +207,7 @@ test("thinkingPolicy builds effort-capability policies without a switch", () => 
   assert.deepEqual(thinkingPolicy(input({ effortCap: true, effortName: "reasoning_effort" })), {
     reasoning: true,
     supportsReasoningEffort: true,
-    label: "reasoning_effort (unvalidated)",
+    label: "reasoning_effort (not validated)",
   });
   assert.deepEqual(thinkingPolicy(input({ effortCap: true, efforts: ["low", "weird", "high"] })), {
     reasoning: true,
