@@ -3,6 +3,14 @@ import type { TemplateCaps, TemplateThinking, ThinkingPolicy } from "./types.ts"
 const PI_EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const EFFORT_NAME = String.raw`\w*reasoning_effort`;
 const EFFORT_LITERAL = `['"]([a-z][a-z0-9_-]*)['"]`;
+const EFFORT_LITERAL_PATTERN = new RegExp(EFFORT_LITERAL, "g");
+const EFFORT_EQUALS_LITERAL = new RegExp(`${EFFORT_NAME}\\s*==\\s*${EFFORT_LITERAL}`, "g");
+const LITERAL_EQUALS_EFFORT = new RegExp(`${EFFORT_LITERAL}\\s*==\\s*${EFFORT_NAME}`, "g");
+const EFFORT_IN_LIST = new RegExp(`${EFFORT_NAME}[^\\n]{0,80}?\\bin \\(([^)]{1,160})\\)`, "g");
+const EFFORT_DEFAULT_LITERAL = new RegExp(
+  `${EFFORT_NAME}\\s*\\|\\s*default\\(\\s*${EFFORT_LITERAL}`,
+  "g",
+);
 const EFFORT_VARIABLE = /(?<![\w.])([a-z_]*reasoning_effort)(?![\w.])/g;
 const THINKING_VARIABLE = /(?<![\w.])([a-z0-9_]*thinking[a-z0-9_]*)(?![\w.])/g;
 const PRESERVE_THINKING = /(?<![\w.])preserve_thinking(?![\w.])/;
@@ -27,12 +35,14 @@ function namesIn(tags: string[], regex: RegExp): string[] {
   return names;
 }
 
+function switchRank(name: string): [exact: number, enable: number] {
+  return [SWITCH_NAME.test(name) ? 0 : 1, name.includes("enable") ? 0 : 1];
+}
+
 function compareSwitchNames(a: string, b: string): number {
-  const exact = Number(SWITCH_NAME.test(b)) - Number(SWITCH_NAME.test(a));
-  if (exact !== 0) return exact;
-  const enable = Number(b.includes("enable")) - Number(a.includes("enable"));
-  if (enable !== 0) return enable;
-  return a.length - b.length;
+  const [aExact, aEnable] = switchRank(a);
+  const [bExact, bEnable] = switchRank(b);
+  return aExact - bExact || aEnable - bEnable || a.length - b.length;
 }
 
 function switchVariable(tags: string[]): string | undefined {
@@ -55,18 +65,18 @@ function effortVariable(tags: string[]): string | undefined {
 
 function collectTemplateEfforts(template: string): string[] {
   const found = new Set<string>();
-  for (const match of template.matchAll(new RegExp(`${EFFORT_NAME}\\s*==\\s*${EFFORT_LITERAL}`, "g"))) {
+  for (const match of template.matchAll(EFFORT_EQUALS_LITERAL)) {
     found.add(match[1]);
   }
-  for (const match of template.matchAll(new RegExp(`${EFFORT_LITERAL}\\s*==\\s*${EFFORT_NAME}`, "g"))) {
+  for (const match of template.matchAll(LITERAL_EQUALS_EFFORT)) {
     found.add(match[1]);
   }
-  for (const match of template.matchAll(new RegExp(`${EFFORT_NAME}[^\\n]{0,80}?\\bin \\(([^)]{1,160})\\)`, "g"))) {
-    for (const literal of match[1].matchAll(new RegExp(EFFORT_LITERAL, "g"))) {
+  for (const match of template.matchAll(EFFORT_IN_LIST)) {
+    for (const literal of match[1].matchAll(EFFORT_LITERAL_PATTERN)) {
       found.add(literal[1]);
     }
   }
-  for (const match of template.matchAll(new RegExp(`${EFFORT_NAME}\\s*\\|\\s*default\\(\\s*${EFFORT_LITERAL}`, "g"))) {
+  for (const match of template.matchAll(EFFORT_DEFAULT_LITERAL)) {
     found.add(match[1]);
   }
   return [...found].sort();
@@ -118,52 +128,53 @@ function levelSuffix(efforts: string[]): string {
 }
 
 function effortPolicy(template: TemplateThinking): ThinkingPolicy | undefined {
-  if (template.effortCap !== true) {
-    if (template.effortCap === false && template.effortName === undefined) {
+  if (template.effortCap === true) {
+    if (template.efforts.length === 0) {
       return {
-        reasoning: template.emitsThinking,
-        label: template.emitsThinking ? "thinking tags" : "none",
+        reasoning: true,
+        supportsReasoningEffort: true,
+        label: "reasoning_effort (unvalidated)",
       };
     }
-    return undefined;
-  }
-  if (template.efforts.length === 0) {
     return {
       reasoning: true,
       supportsReasoningEffort: true,
-      label: "reasoning_effort (unvalidated)",
+      thinkingLevelMap: effortMap(template.efforts),
+      label: `reasoning_effort${levelSuffix(template.efforts)}`,
     };
   }
-  return {
-    reasoning: true,
-    supportsReasoningEffort: true,
-    thinkingLevelMap: effortMap(template.efforts),
-    label: `reasoning_effort${levelSuffix(template.efforts)}`,
-  };
+  if (template.effortCap === false && template.effortName === undefined) {
+    return {
+      reasoning: template.emitsThinking,
+      label: template.emitsThinking ? "thinking tags" : "none",
+    };
+  }
+  return undefined;
 }
 
 function chatTemplatePolicy(template: TemplateThinking): ThinkingPolicy {
   const named = template.efforts.length > 0;
+  const effortName = template.effortName;
+  const sendsEffort = named || template.effortCap === true || template.switchName === undefined;
+  const sendsNamedEffort = named && effortName !== undefined;
   const kwargs: Record<string, unknown> = {};
   if (template.switchName !== undefined) {
     kwargs[template.switchName] = { $var: "thinking.enabled" };
   }
-  const effortSent =
-    template.effortName !== undefined && (named || template.effortCap === true || template.switchName === undefined);
-  if (template.effortName !== undefined && effortSent) {
-    kwargs[template.effortName] = { $var: "thinking.effort", omitWhenOff: true };
+  if (effortName !== undefined && sendsEffort) {
+    kwargs[effortName] = { $var: "thinking.effort", omitWhenOff: true };
   }
   if (template.preserveThinking) {
     kwargs.preserve_thinking = true;
   }
   const sentKeys = Object.keys(kwargs).filter((key) => key !== "preserve_thinking");
-  const levels = named && effortSent ? levelSuffix(template.efforts) : "";
+  const levels = sendsNamedEffort ? levelSuffix(template.efforts) : "";
   return {
     reasoning: true,
     thinkingFormat: "chat-template",
     chatTemplateKwargs: kwargs,
     supportsReasoningEffort: false,
-    ...(named && effortSent ? { thinkingLevelMap: effortMap(template.efforts) } : {}),
+    ...(sendsNamedEffort ? { thinkingLevelMap: effortMap(template.efforts) } : {}),
     label: `${sentKeys.join("+")}${levels}`,
   };
 }

@@ -80,19 +80,11 @@ function flagValue(args: string[], ...flags: string[]): string | undefined {
   return undefined;
 }
 
-function requestedContext(args: string[]): number | undefined {
-  return positiveInteger(Number(flagValue(args, "--ctx-size", "-ctx", "-c")));
-}
-
-function parallelOf(args: string[]): number {
-  return positiveInteger(Number(flagValue(args, "-np", "--parallel"))) ?? 1;
-}
-
 function parseLaunchArgs(rawArgs: unknown): LlamaLaunchArgs {
   const args = Array.isArray(rawArgs) ? (rawArgs as string[]) : [];
   return {
-    requestedContext: requestedContext(args),
-    parallel: parallelOf(args),
+    requestedContext: positiveInteger(Number(flagValue(args, "--ctx-size", "-ctx", "-c"))),
+    parallel: positiveInteger(Number(flagValue(args, "-np", "--parallel"))) ?? 1,
     kvUnified: args.includes("--kv-unified") && !args.includes("--no-kv-unified"),
     embedding: args.includes("--embeddings") || args.includes("--pooling"),
   };
@@ -107,7 +99,7 @@ function isLlamaProps(value: unknown): value is LlamaProps {
 function isLlamaEntry(value: unknown): value is IdentifiedLlamaEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as LlamaEntry;
-  return "id" in entry && typeof entry.id === "string";
+  return typeof entry.id === "string";
 }
 
 function isActiveStatus(status: unknown): boolean {

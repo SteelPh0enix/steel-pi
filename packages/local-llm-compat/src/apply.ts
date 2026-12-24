@@ -1,4 +1,4 @@
-import type { ConfiguredModel, EngineModel, ProviderChatModelConfig } from "./types.ts";
+import type { ConfiguredModel, EngineModel, ProviderChatModelConfig, ThinkingPolicy } from "./types.ts";
 
 /** A configured model paired with the served entry selected for it. */
 export interface SelectedEngineModel {
@@ -42,6 +42,30 @@ export function selectEngineModels(
   return discovered.length > 0 ? discovered : undefined;
 }
 
+function mergedCompat(
+  policy: ThinkingPolicy | undefined,
+  providerCompat: Record<string, unknown> | undefined,
+  configuredCompat: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const compat: Record<string, unknown> = {
+    ...(providerCompat ?? {}),
+    ...(configuredCompat ?? {}),
+  };
+  if (policy) {
+    if (policy.thinkingFormat !== undefined) compat.thinkingFormat = policy.thinkingFormat;
+    else delete compat.thinkingFormat;
+    if (policy.chatTemplateKwargs !== undefined) compat.chatTemplateKwargs = policy.chatTemplateKwargs;
+    else delete compat.chatTemplateKwargs;
+    compat.supportsReasoningEffort = policy.supportsReasoningEffort ?? false;
+  }
+  compat.supportsStore = false;
+  compat.supportsDeveloperRole = false;
+  compat.supportsStrictMode = false;
+  compat.supportsUsageInStreaming = true;
+  compat.maxTokensField = "max_tokens";
+  return compat;
+}
+
 /** Applies live engine metadata over configured model fields and merges compatibility flags. */
 export function applyEngineModel(
   configured: ConfiguredModel,
@@ -61,22 +85,7 @@ export function applyEngineModel(
     cacheWrite: 0,
     ...(configured.cost ?? {}),
   };
-  const compat: Record<string, unknown> = {
-    ...(providerCompat ?? {}),
-    ...(configured.compat ?? {}),
-  };
-  if (policy) {
-    if (policy.thinkingFormat !== undefined) compat.thinkingFormat = policy.thinkingFormat;
-    else delete compat.thinkingFormat;
-    if (policy.chatTemplateKwargs !== undefined) compat.chatTemplateKwargs = policy.chatTemplateKwargs;
-    else delete compat.chatTemplateKwargs;
-    compat.supportsReasoningEffort = policy.supportsReasoningEffort ?? false;
-  }
-  compat.supportsStore = false;
-  compat.supportsDeveloperRole = false;
-  compat.supportsStrictMode = false;
-  compat.supportsUsageInStreaming = true;
-  compat.maxTokensField = "max_tokens";
+  const compat = mergedCompat(policy, providerCompat, configured.compat);
   const config = {
     ...configured,
     id: configured.id,

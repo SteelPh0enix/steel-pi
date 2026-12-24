@@ -38,6 +38,20 @@ async function resolveServedModels(
   return undefined;
 }
 
+function createProbeContext(
+  root: string,
+  headers: Record<string, string> | undefined,
+  deps: ProviderRegistrationDeps,
+): EngineContext {
+  const client = createJsonClient({
+    fetch: deps.fetch,
+    headers,
+    timeoutMs: deps.timeoutMs,
+    debug: deps.debug,
+  });
+  return createEngineContext(root, client, deps.debug);
+}
+
 /** Probes one configured provider and registers it when the server metadata is usable. */
 export async function registerConfiguredProvider(
   pi: ProviderRegistrar,
@@ -71,13 +85,7 @@ export async function registerConfiguredProvider(
   }
   const apiKey = expandApiKey(provider, deps.env, deps.runCommand);
   const headers = apiKey === undefined ? undefined : { authorization: `Bearer ${apiKey}` };
-  const client = createJsonClient({
-    fetch: deps.fetch,
-    headers,
-    timeoutMs: deps.timeoutMs,
-    debug,
-  });
-  const ctx = createEngineContext(root, client, debug);
+  const ctx = createProbeContext(root, headers, deps);
   const served = await resolveServedModels(deps.adapters, ctx);
   if (!served) {
     debug(`${name}: skipped: no engine adapter matched`);
@@ -96,13 +104,7 @@ export async function registerConfiguredProvider(
     const refreshBaseUrl = context.baseUrl ?? baseUrl;
     const refreshRoot = serverRoot(refreshBaseUrl);
     if (refreshRoot === undefined) return models;
-    const refreshClient = createJsonClient({
-      fetch: deps.fetch,
-      headers,
-      timeoutMs: deps.timeoutMs,
-      debug,
-    });
-    const refreshCtx = createEngineContext(refreshRoot, refreshClient, debug);
+    const refreshCtx = createProbeContext(refreshRoot, headers, deps);
     const refreshedServed = await resolveServedModels(deps.adapters, refreshCtx, context.signal);
     if (!refreshedServed) return models;
     const refreshedSelected = selectEngineModels(declared, refreshedServed);
