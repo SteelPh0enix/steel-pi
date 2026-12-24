@@ -9,6 +9,7 @@ Pi.dev plugins by SteelPh0enix.
 | [webfetch](packages/webfetch/README.md) | `@steelph0enix/pi-webfetch` | Local `web_fetch` and `web_interact` tools backed by agent-browser and Chromium |
 | [searxng](packages/searxng/README.md) | `@steelph0enix/pi-searxng` | Self-hosted SearXNG `web_search` tool |
 | [local-llm-compat](packages/local-llm-compat/README.md) | `@steelph0enix/pi-local-llm-compat` | Live model metadata for llama.cpp, Crucible and Gufo servers |
+| [steel-ui](packages/steel-ui/README.md) | `@steelph0enix/pi-steel-ui` | Footer diagnostics for llama.cpp, Gufo and Crucible servers |
 
 ## Installation
 
