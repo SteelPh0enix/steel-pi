@@ -227,6 +227,8 @@ Review lockfile and action bumps with `dev fmt-check`, `dev lint`, `dev test`,
 ## Project
 
 `steel-pi` hosts Pi.dev plugins: `webfetch` (`packages/webfetch/`), providing
-local browser-backed `web_fetch` and `web_interact` tools, and `searxng`
-(`packages/searxng/`), providing self-hosted `web_search`. Each package's
+local browser-backed `web_fetch` and `web_interact` tools, `searxng`
+(`packages/searxng/`), providing self-hosted `web_search`, and
+`local-llm-compat` (`packages/local-llm-compat/`), keeping local llama.cpp,
+Crucible and Gufo provider metadata in step with the server. Each package's
 `README.md` has the user view and `AGENTS.md` the internals.
