@@ -550,9 +550,9 @@ test("probe settles on a later answer after a retry", async () => {
  *
  * WHEN probeRoot runs,
  *
- * THEN the dataless answer settles unsupported, AND the unparseable one is treated as no answer and retried.
+ * THEN the dataless answer settles unsupported, AND the unparsable one is treated as no answer and retried.
  */
-test("probe handles dataless and unparseable model lists", async () => {
+test("probe handles dataless and unparsable model lists", async () => {
   const dataless = recordingFetch((url) => (url.endsWith("/props") ? json({}, 400) : json({})));
   const datalessClient = clientWith(dataless.fetchImpl).client;
   datalessClient.probeRoot("http://127.0.0.1:4098", () => {});

@@ -1,23 +1,24 @@
 # steel-ui
 
-The diagnostics of the server behind pi's model, in pi's footer: what the request pi is making right now is doing
-on the machine serving it. Two lines:
+The diagnostics of the server behind pi's model, in pi's footer: what the request pi is making right
+now is doing on the machine serving it. Two lines:
 
-```
+```text
 pp  712 tg   — t/s  │  fp 15.2k  ev 2.7k  pf 41.3%  re 8.6k  out    0  │  #3  ↑25k  ↓260  R13k  │  q 0  fl 1/1  bd 1.00  │  sc 63%  22/35  st 86%  │  tt    —  │  @pc:51536  # 1/1  max  16k
 ~/src/steel-pi (master)  24,300 9.4%  █████████▒███░░░░░░░░…░░░░░░░  262,144  qwen3-coder-27b • high
 ```
 
-The bottom line is the one that matters: where you are, what you are on, and between them the **context bar** —
-tokens held, the percent they are of the instance's `n_ctx`, and the bar itself taking every column the two names
-leave. Read left to right it holds what the context **holds**, what prefill is **evaluating** into it this second, the
-prompt it has **yet to evaluate**, what generation is **producing** this second, and the room left. What is still to
-come is the quiet track _in the colour it is about to turn into_, so you can see where the request is going to leave
-the context before prefill has evaluated a single token. When a request ends, what it evaluated and produced joins
-the held band.
+The bottom line is the one that matters: where you are, what you are on, and between them the
+**context bar** — tokens held, the percent they are of the instance's `n_ctx` , and the bar itself
+taking every column the two names leave. Read left to right it holds what the context **holds**,
+what prefill is **evaluating** into it this second, the prompt it has **yet to evaluate**, what
+generation is **producing** this second, and the room left. What is still to come is the quiet track
+_in the colour it is about to turn into_, so you can see where the request is going to leave the
+context before prefill has evaluated a single token. When a request ends, what it evaluated and
+produced joins the held band.
 
-The top line holds the rest, grouped and separated by `│`. Narrow the terminal and groups disappear from the right in
-the order below; the identity on the bottom line gives way before the bar does.
+The top line holds the rest, grouped and separated by `│` . Narrow the terminal and groups disappear
+from the right in the order below; the identity on the bottom line gives way before the bar does.
 
 | group        | cells                                                                                                                                                                                                                           |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -30,22 +31,24 @@ the order below; the identity on the bottom line gives way before the bar does.
 | latency      | `tt` time to the first content token, measured client-side: prefill, queueing and model loading in one number                                                                                                                   |
 | detail       | `@` host, `#` slot over slots, `max` `n_tokens_max`                                                                                                                                                                             |
 
-There are no approximate values: a speed, a prompt size or a prefill percentage is shown only when the server has
-reported it. Between reports the last value stands, and `—` means there is nothing to hold — never a zero and never a
-number of ours. Compaction is the exception the pipeline forces: its summarizer runs outside the request hooks, so
-the line leads with `compact <reason> before <tokens> <elapsed>` while the bar holds at the context being rewritten,
-and a finished compaction drops the request that led to it so the bar reads the rebuilt context.
+There are no approximate values: a speed, a prompt size or a prefill percentage is shown only when
+the server has reported it. Between reports the last value stands, and `—` means there is nothing to
+hold — never a zero and never a number of ours. Compaction is the exception the pipeline forces: its
+summarizer runs outside the request hooks, so the line leads with
+`compact <reason> before <tokens> <elapsed>` while the bar holds at the context being rewritten, and
+a finished compaction drops the request that led to it so the bar reads the rebuilt context.
 
 ## Configuration
 
-None. The extension takes the providers from `~/.pi/agent/models.json` itself — the same baseUrls and apiKeys pi
-sends — and works out per server what it can be asked (see Engines below). Nothing is remembered between sessions:
-starting one, or switching model, drops the counters, so no speed measured on another machine survives.
+None. The extension takes the providers from `~/.pi/agent/models.json` itself — the same baseUrls
+and apiKeys pi sends — and works out per server what it can be asked (see Engines below). Nothing is
+remembered between sessions: starting one, or switching model, drops the counters, so no speed
+measured on another machine survives.
 
 It needs no other extension installed. It runs happily alongside
-[`local-llm-compat`](../local-llm-compat/README.md), which keeps provider metadata in step with the same servers,
-and against pi's built-in `llama.cpp` provider, which that extension skips: detection is by probing the model's
-baseUrl, never by provider name.
+[`local-llm-compat`](../local-llm-compat/README.md), which keeps provider metadata in step with the
+same servers, and against pi's built-in `llama.cpp` provider, which that extension skips: detection
+is by probing the model's baseUrl, never by provider name.
 
 ## Engines
 
@@ -57,9 +60,10 @@ Three engines are recognised, by what the server answers — not by what the pro
 | Gufo      | `/v1/models` naming `owned_by: "gufo"` (its `/props` is a stub)              | the same as llama.cpp; it sends `timings` only on the terminal chunk, so `pp`/`tg` land when the request ends                                                                                            |
 | Crucible  | `/v1/models` naming `owned_by: "crucible"`                                   | nothing beyond pi's own figures and whatever the stream reports (a `usage` prompt size, timings if sent): the session, latency and compaction cells and the bar still work; `pp`/`pf`/`ev`/`re` stay `—` |
 
-Anything else hands pi's footer back and is never polled or scraped: a request to some third-party API never goes
-out looking for slots and metrics. A server that does not answer at all is not an answer either — the footer stays
-mounted optimistically while the probe retries, with the moving cells quiet.
+Anything else hands pi's footer back and is never polled or scraped: a request to some third-party
+API never goes out looking for slots and metrics. A server that does not answer at all is not an
+answer either — the footer stays mounted optimistically while the probe retries, with the moving
+cells quiet.
 
 ## Commands
 
@@ -69,20 +73,22 @@ mounted optimistically while the probe retries, with the moving cells quiet.
 
 ## Setup gotchas
 
-- A llama.cpp instance needs `--slots` (a default, off only with `--no-slots`), the router reachable at `baseUrl`
-  minus `/v1`, and `?model=` accepting what pi sends (a preset name or an alias). Without those the moving cells go
-  quiet.
-- `--metrics` is optional; only the server cells and the lifetime speculation cell need it, and a `501` there turns
-  exactly those off.
-- All reads carry the provider's `apiKey` from `models.json` (literal, `$VAR`, or `!command`, as pi spells them). A
-  server started with `--api-key` answers 401, and an unauthenticated probe would read as an unsupported engine
-  rather than as no answer.
-- Gufo is treated as llama.cpp compatible, recognised through `/v1/models`. It serves `/slots` and `/metrics` and
-  answers `return_progress` with live `prompt_progress`, but sends `timings` only on the terminal chunk.
-- Crucible is recognised through `/v1/models` and is never asked for `/slots` or `/metrics` — those endpoints are
-  not known to be served, so its prefill cells stay `—` while session, latency and the bar still update.
-- Bar granularity is `--batch-size`, so a 2048-batched instance has few real steps per cell.
+- A llama.cpp instance needs `--slots` (a default, off only with `--no-slots` ), the router
+  reachable at `baseUrl` minus `/v1` , and `?model=` accepting what pi sends (a preset name or an
+  alias). Without those the moving cells go quiet.
+- `--metrics` is optional; only the server cells and the lifetime speculation cell need it, and a
+  `501` there turns exactly those off.
+- All reads carry the provider's `apiKey` from `models.json` (literal, `$VAR` , or `!command` , as
+  pi spells them). A server started with `--api-key` answers 401, and an unauthenticated probe would
+  read as an unsupported engine rather than as no answer.
+- Gufo is treated as llama.cpp compatible, recognised through `/v1/models` . It serves `/slots` and
+  `/metrics` and answers `return_progress` with live `prompt_progress` , but sends `timings` only on
+  the terminal chunk.
+- Crucible is recognised through `/v1/models` and is never asked for `/slots` or `/metrics` — those
+  endpoints are not known to be served, so its prefill cells stay `—` while session, latency and the
+  bar still update.
+- Bar granularity is `--batch-size` , so a 2048-batched instance has few real steps per cell.
 - `STEEL_UI_DEBUG=1` writes one stderr line per poll, per scrape and per finished request.
 
-How the numbers are produced — the two sources and their arithmetic, the layout, the colours, the files:
-[AGENTS.md](AGENTS.md).
+How the numbers are produced — the two sources and their arithmetic, the layout, the colours, the
+files: [AGENTS.md](AGENTS.md).
